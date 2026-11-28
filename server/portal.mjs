@@ -39,8 +39,16 @@ function settings(env) {
 
 async function getJSON(fetcher, url, init = {}) {
   const r = await fetcher(url, { ...init, signal: AbortSignal.timeout(9000) });
-  if (!r.ok) throw new Error("Serviço indisponível");
-  return r.status === 204 ? null : r.json();
+  if (!r.ok) {
+    console.warn("Falha ao consultar serviço do portal", {
+      servico: url.startsWith(mp + "/") ? "Mercado Pago" : "Supabase",
+      recurso: new URL(url).pathname.replace(/\/\d+$/, "/:id"),
+      status: r.status,
+    });
+    throw new Error("Serviço indisponível");
+  }
+  const body = await r.text();
+  return body ? JSON.parse(body) : null;
 }
 function table(s, fetcher, path, opts = {}) {
   return getJSON(fetcher, s.SUPABASE_URL + "/rest/v1/" + path, {

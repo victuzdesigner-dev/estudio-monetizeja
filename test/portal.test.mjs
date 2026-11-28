@@ -60,7 +60,7 @@ test("preço vem do servidor e somente link sandbox pode ser entregue", async ()
       pref=JSON.parse(opts.body);
       return mock({sandbox_init_point:"https://sandbox.mercadopago.com.br/checkout?pref_id=fake",init_point:"https://www.mercadopago.com.br/"});
     }
-    if(opts.method==="POST") return new Response(null,{status:204});
+    if(opts.method==="POST") return new Response(null,{status:201});
     if(opts.method==="PATCH") return mock([{...order,...JSON.parse(opts.body)}]);
     if(u.includes("studio_orders?") && new URL(u).searchParams.has("id")) return mock([order]);
     return mock([]);
@@ -84,7 +84,7 @@ test("o vitalício usa o preço do servidor e só libera após confirmação", a
     }
     if (opts.method === "POST") {
       pending = JSON.parse(opts.body);
-      return new Response(null, {status:204});
+      return new Response(null, {status:201});
     }
     if (opts.method === "PATCH") return mock([{ ...pending, ...JSON.parse(opts.body) }]);
     if (u.includes("studio_invites")) return mock([]);
