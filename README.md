@@ -1,0 +1,61 @@
+# Estudio MonetizeJá
+
+Portal piloto para cadastro, autenticação e controle de acesso. A Netlify serve a interface e as funções do portal. O Supabase gerencia contas e autorizações. O Mercado Pago pode confirmar pagamentos de teste em um checkout hospedado.
+
+## Configurar o portal
+
+1. Extraia este projeto para um repositório Git e importe-o na Netlify Free. O arquivo `netlify.toml` define o build, a pasta `dist` e as funções.
+2. No Supabase, crie um projeto e aplique `supabase/001_portal.sql` seguido de `supabase/002_planos.sql` pelo SQL Editor. Se você já instalou o piloto anterior, aplique apenas `002_planos.sql`. Em Authentication, configure o endereço público do portal como Site URL e inclua esse mesmo endereço na lista de redirecionamentos permitidos. Para enviar links a usuários externos, configure o SMTP do projeto.
+3. Para login com Google, crie um cliente OAuth para aplicação web no Google Cloud. Cadastre como URI de redirecionamento o callback exibido na configuração do provedor Google do Supabase. Adicione o ID e o segredo do cliente nessa configuração.
+4. Na Netlify, abra Project configuration → Environment variables no projeto e configure as variáveis de `.env.example`. Use a chave publicável do Supabase em `SUPABASE_PUBLISHABLE_KEY` e a chave secreta do servidor em `SUPABASE_SERVICE_ROLE_KEY`. Marque a chave privada como segredos e use o domínio final sem barra ao final em `PORTAL_ORIGIN`.
+5. Deixe `CHECKOUT_MODE=off` para validar primeiro os logins e os convites. Faça um novo deploy após configurar as variáveis.
+
+## Liberar um e-mail
+
+No SQL Editor do Supabase, inclua o e-mail que a pessoa usará para entrar. Use `null` apenas para um acesso sem data de expiração.
+
+```sql
+insert into public.studio_invites (email, expires_at)
+values ('cliente@example.com', now() + interval '30 days')
+on conflict (email) do update set expires_at = excluded.expires_at;
+```
+
+A pessoa precisa confirmar esse mesmo e-mail ou entrar pelo Google com a conta correspondente. Para revogar um convite, exclua a linha desse e-mail em `studio_invites`. Um acesso concedido por pagamento segue a validade do próprio pedido.
+
+## Testar checkout
+
+Crie uma aplicação Checkout Pro (via Preferences API) em Suas integrações no Mercado Pago. Use uma conta de teste como vendedor e outra como comprador.
+
+1. Em configuração de Webhooks do Mercado Pago, selecione o ambiente de teste, cadastre `https://SEU-SITE.netlify.app/api/mp-webhook` e selecione o evento Pagamentos. Use um domínio estável que o Mercado Pago consiga alcançar sem login na Netlify.
+2. Em Project configuration → Environment variables no projeto da Netlify, adicione `MP_ACCESS_TOKEN` com o token do vendedor de teste, `MP_COLLECTOR_ID` com o User ID do vendedor que corresponde ao token e `MP_WEBHOOK_SECRET` com a assinatura secreta do webhook. Marque o token e a assinatura como segredos. Salve as credenciais diretamente no painel da Netlify no ambiente do deploy de teste.
+3. Confirme `PORTAL_ORIGIN` com o endereço HTTPS da Netlify sem a barra ao final, defina `CHECKOUT_MODE=sandbox` no ambiente de teste e faça um novo deploy. O arquivo `.env.example` lista os nomes das variáveis sem os valores.
+
+Com `CHECKOUT_MODE=sandbox`, o portal abre apenas o checkout de teste e só ativa o acesso após confirmar o pagamento com o Mercado Pago. O mensal custa R$ 10 e libera 30 dias, com renovação manual. O vitalício custa R$ 24,90 em pagamento único e libera acesso sem vencimento. Confira no checkout se o Pix está disponível para a conta de teste. O piloto aceita apenas transações simuladas.
+
+Valide com uma segunda conta se um usuário novo aparece sem acesso, recebe a liberação após convite ou aprovação, e perde a liberação de teste após revogação ou estorno. Confira também se o redirecionamento de volta ao portal, sozinho, jamais ativa o acesso.
+
+Para o lançamento, será preciso implementar e validar o modo de produção com as credenciais de produção e vincular as permissões do portal ao estúdio. Este pacote permite o teste de integração. O modo `sandbox` recusa pagamentos reais.
+
+## Produção de vídeo
+
+O portal controla acesso ao piloto. Os cortes e as gerações continuam na instalação Windows. Essa instalação usa Flask, FFmpeg, arquivos locais e um perfil dedicado do Chrome para as sessões do Gemini e do Flow. O botão de login do Google do portal autentica a conta no Supabase.
+
+Antes de vender a ferramenta, valide a instalação em um segundo Windows com o perfil e a conta Google de outro usuário. Teste uma geração completa até o download e um fluxo de cortes. Para oferecer produção inteiramente online, será preciso hospedar os trabalhos de vídeo com armazenamento e credenciais isolados por conta, definir os limites de uso e validar os serviços Google que farão a geração.
+
+## Desenvolvimento
+
+```sh
+npm ci
+npm test
+npm run build
+npm run preview:local
+```
+
+Acesse `http://127.0.0.1:5056`, escolha um plano, entre com a conta de teste e escolha Pix ou cartão. Clique em Simular pagamento para ver a etapa pendente e em Simular aprovação para liberar o acesso. Na área Minha conta, clique em Sair da conta para voltar a testar como visitante. A demonstração usa armazenamento da aba e não chama o Supabase nem o Mercado Pago.
+
+- [Funções da Netlify](https://docs.netlify.com/build/functions/api/)
+- [Login com Google no Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+- [SMTP no Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
+- [Contas de teste no Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-preferences/test-accounts)
+- [Notificações de pagamento no Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-preferences/payment-notifications)
+- [Variáveis de ambiente na Netlify](https://docs.netlify.com/build/environment-variables/overview/)

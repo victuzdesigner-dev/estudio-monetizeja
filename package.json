@@ -1,0 +1,9 @@
+{
+  "name": "estudio-monetizeja-portal",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22.12"},
+  "scripts": {"build": "vite build", "test": "node --test", "preview:local": "node preview-local.mjs"},
+  "dependencies": {"@supabase/supabase-js": "2.119.2"},
+  "devDependencies": {"vite": "8.4.0"}
+}
