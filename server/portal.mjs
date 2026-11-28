@@ -168,7 +168,14 @@ async function webhook(req, s, fetcher) {
   if (!s.checkout) return json({ erro:"Checkout de teste desativado." },503);
   const url = new URL(req.url);
   const id = url.searchParams.get("data.id") || "";
-  if (!verificarAssinatura(req,id,s.env.MP_WEBHOOK_SECRET)) return json({ erro:"Assinatura inválida." },401);
+  if (!verificarAssinatura(req,id,s.env.MP_WEBHOOK_SECRET)) {
+    console.warn("Webhook de teste rejeitado na verificação", {
+      assinaturaPresente: Boolean(req.headers.get("x-signature")),
+      identificadorDaRequisicaoPresente: Boolean(req.headers.get("x-request-id")),
+      identificadorNaUrl: digits.test(id),
+    });
+    return json({ erro:"Assinatura inválida." },401);
+  }
   const event = await req.json().catch(() => null);
   if (event?.type !== "payment" || String(event?.data?.id) !== id) return new Response(null,{status:200});
   const payment = await getJSON(fetcher, mp + "/v1/payments/" + id, {headers:{Authorization:"Bearer " + s.env.MP_ACCESS_TOKEN}});
