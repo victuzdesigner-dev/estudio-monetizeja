@@ -56,9 +56,9 @@ test("roteiro usa a chave do Estúdio, exige acesso e respeita a cota", async ()
   let liberado = false;
   let cota = "ok";
   let chamadas = 0;
-  const chave = "gemini-chave-ficticia-para-teste";
+  const chave = "gemini.chave-ficticia+para/teste=";
   const projeto = {titulo:"Família",sinopse:"Uma história curta",legenda:"Parte 1",cenas:Array.from({length:3},() => ({titulo:"Cena",falas:"Oi",imagem:"Retrato",video:"Movimento"}))};
-  const app = createPortal({...env,STUDIO_GEMINI_API_KEY:chave}, async (url, opts) => {
+  const app = createPortal({...env,STUDIO_GEMINI_API_KEY:` ${chave}\n`}, async (url, opts) => {
     if (url.includes("/auth/v1/user")) return newUser(true);
     if (url.includes("studio_invites")) return mock(liberado ? [{expires_at:null}] : []);
     if (url.includes("studio_orders")) return mock([]);

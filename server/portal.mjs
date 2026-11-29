@@ -216,9 +216,11 @@ async function webhook(req, s, fetcher, mode) {
   return new Response(null,{status:200});
 }
 
-async function criarRoteiro(req, s, fetcher, user, chave, imagem = false) {
+async function criarRoteiro(req, s, fetcher, user, segredo, imagem = false) {
   if (!await access(user, s, fetcher)) return json({erro:"Sua conta precisa de acesso ao Estúdio."},403);
-  if (!/^[\w-]{20,200}$/.test(chave || "")) return json({erro:"A criação de cenas ainda está sendo configurada no Estúdio."},503);
+  const chave = (segredo || "").trim();
+  if (!chave) return json({erro:"A criação de cenas ainda está sendo configurada no Estúdio."},503);
+  if (!/^[\x21-\x7e]{20,1024}$/.test(chave)) return json({erro:"A credencial de criação do Estúdio está inválida."},503);
   const raw = await req.text();
   if (raw.length > 16000) return json({erro:"A ideia ultrapassa o limite de tamanho."},413);
   let entrada;
