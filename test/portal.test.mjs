@@ -52,66 +52,6 @@ test("convite pertence ao endereço confirmado", async () => {
   });
   assert.deepEqual((await (await app(get("/api/conta",signedUser))).json()).acesso,{tipo:"convite",ate:null});
 });
-test("roteiro usa a chave do Estúdio, exige acesso e respeita a cota", async () => {
-  let liberado = false;
-  let cota = "ok";
-  let chamadas = 0;
-  const modelos = [];
-  const chave = "gemini.chave-ficticia+para/teste=";
-  const projeto = {titulo:"Família",sinopse:"Uma história curta",legenda:"Parte 1",cenas:Array.from({length:3},() => ({titulo:"Cena",falas:"Oi",imagem:"Retrato",video:"Movimento"}))};
-  const app = createPortal({...env,STUDIO_GEMINI_API_KEY:` ${chave}\n`}, async (url, opts) => {
-    if (url.includes("/auth/v1/user")) return newUser(true);
-    if (url.includes("studio_invites")) return mock(liberado ? [{expires_at:null}] : []);
-    if (url.includes("studio_orders")) return mock([]);
-    if (url.endsWith("/rpc/studio_reserve_creation")) {
-      assert.deepEqual(JSON.parse(opts.body),{p_account:userId,p_kind:"script"});
-      return mock(cota);
-    }
-    assert.equal(opts.headers["x-goog-api-key"], chave);
-    assert.equal(opts.headers.Authorization, undefined);
-    assert.match(JSON.parse(opts.body).contents[0].parts[0].text, /Quantidade de cenas: 3/);
-    chamadas++;
-    modelos.push(new URL(url).pathname.split("/").at(-1));
-    if (chamadas === 1) return Response.json({error:{status:"NOT_FOUND"}}, {status:404});
-    return mock({candidates:[{content:{parts:[{text:JSON.stringify(projeto)}]}}]});
-  });
-  const enviar = cenas => app(post("/api/roteiro", {ideia:"Uma história de família", cenas}, {...signedUser,"x-gemini-key":"ignorar-chave-do-cliente"}));
-  assert.equal((await enviar(3)).status, 403);
-  liberado = true;
-  assert.equal((await enviar(11)).status, 400);
-  cota = "account";
-  assert.equal((await enviar(3)).status, 429);
-  cota = "ok";
-  assert.deepEqual(await (await enviar(3)).json(), {projeto});
-  assert.deepEqual(modelos,["gemini-3.5-flash-lite:generateContent","gemini-3.1-flash-lite:generateContent"]);
-});
-test("imagem OpenAI reserva cota própria e entrega WebP ao cartão", async () => {
-  const chave = "openai-chave-ficticia-piloto";
-  let cota = "global";
-  let chamadas = 0;
-  const app = createPortal({...env,STUDIO_OPENAI_API_KEY:chave}, async (url, opts) => {
-    if (url.includes("/auth/v1/user")) return newUser(true);
-    if (url.includes("studio_invites")) return mock([{expires_at:null}]);
-    if (url.includes("studio_orders")) return mock([]);
-    if (url.endsWith("/rpc/studio_reserve_openai_image")) {
-      assert.deepEqual(JSON.parse(opts.body),{p_account:userId});
-      return mock(cota);
-    }
-    assert.equal(url,"https://api.openai.com/v1/images/generations");
-    assert.equal(opts.headers.Authorization,`Bearer ${chave}`);
-    assert.equal(JSON.parse(opts.body).size,"720x1280");
-    chamadas++;
-    return mock({data:[{b64_json:"AQID"}]});
-  });
-  const gerar = () => app(post("/api/cena",{ideia:"Cena de uma novela"},signedUser));
-  assert.equal((await gerar()).status,429);
-  cota = "ok";
-  const resultado = await gerar();
-  assert.equal(resultado.headers.get("content-type"),"image/webp");
-  assert.deepEqual([...new Uint8Array(await resultado.arrayBuffer())],[1,2,3]);
-  assert.equal(chamadas,1);
-});
-
 test("lote por link exige acesso e encaminha o identificador verificado ao serviço", async () => {
   const token = "segredo-dos-clipes-so-para-teste-01234";
   const worker = "https://clipes.example.com";
@@ -138,55 +78,6 @@ test("lote por link exige acesso e encaminha o identificador verificado ao servi
   assert.deepEqual([...new Uint8Array(await clipe.arrayBuffer())],[1,2]);
 });
 
-test("vídeo exige confirmação de custo e recupera o MP4 sem transmitir a chave ao armazenamento", async () => {
-  const chave = "gemini-chave-ficticia-para-video";
-  const app = createPortal(env, async (url, opts) => {
-    if (url.includes("/auth/v1/user")) return newUser(true);
-    if (url.includes("studio_invites")) return mock([{expires_at:null}]);
-    if (url.includes("studio_orders")) return mock([]);
-    if (url === "https://storage.googleapis.com/exemplo/clip.mp4") {
-      assert.equal(opts.headers,undefined);
-      return new Response(new Uint8Array([1,2,3]),{headers:{"Content-Type":"video/mp4"}});
-    }
-    assert.equal(opts.headers["x-goog-api-key"],chave);
-    if (url.endsWith("/interactions")) {
-      assert.deepEqual(JSON.parse(opts.body).response_format,{type:"video",aspect_ratio:"9:16",resolution:"360p",duration:"8s",delivery:"uri"});
-      return mock({id:"v1_tarefa",status:"in_progress"});
-    }
-    if (url.endsWith("/interactions/v1_tarefa")) return mock({id:"v1_tarefa",status:"completed",steps:[{type:"model_output",content:[{type:"video",uri:"files/clip123"}]}]});
-    if (url.endsWith("/files/clip123")) return mock({state:"ACTIVE"});
-    assert.match(url,/\/files\/clip123:download/);
-    return new Response(null,{status:302,headers:{Location:"https://storage.googleapis.com/exemplo/clip.mp4"}});
-  });
-  const headers = {...signedUser,"x-gemini-key":chave};
-  assert.equal((await app(post("/api/video-gerar",{prompt:"Uma cena"},headers))).status,400);
-  assert.deepEqual(await (await app(post("/api/video-gerar",{prompt:"Uma cena",aceitouCusto:true},headers))).json(),{id:"v1_tarefa"});
-  assert.deepEqual(await (await app(get("/api/video-estado?id=v1_tarefa",headers))).json(),{id:"v1_tarefa",arquivo:"clip123"});
-  const video = await app(get("/api/video-arquivo?id=clip123",headers));
-  assert.deepEqual([...new Uint8Array(await video.arrayBuffer())],[1,2,3]);
-});
-test("Descobrir consulta vídeos recentes e resolve o identificador do perfil", async () => {
-  const chave = "youtube-chave-ficticia-de-teste";
-  const app = createPortal(env, async (url, opts) => {
-    if (url.includes("/auth/v1/user")) return newUser(true);
-    const recurso = new URL(url);
-    assert.equal(recurso.hostname, "www.googleapis.com");
-    assert.equal(opts.headers["x-goog-api-key"], chave);
-    if (recurso.pathname.endsWith("/channels")) {
-      assert.equal(recurso.searchParams.get("forHandle"), "@cozinha");
-      return mock({items:[{id:"UC_cozinha"}]});
-    }
-    const canal = recurso.searchParams.get("channelId");
-    assert.equal(recurso.searchParams.get("order"), canal ? "date" : "viewCount");
-    if (canal) assert.equal(canal,"UC_cozinha");
-    else assert.equal(recurso.searchParams.get("q"),"comida");
-    return mock({items:[{id:{videoId:"Abcdefg1234"},snippet:{title:"Receita",channelTitle:"Cozinha"}}]});
-  });
-  for (const query of ["q=comida","perfil=%40cozinha"]) {
-    const resposta = await app(get("/api/descobrir?"+query,{...signedUser,"x-youtube-key":chave}));
-    assert.deepEqual((await resposta.json()).videos,[{id:"Abcdefg1234",titulo:"Receita",canal:"Cozinha"}]);
-  }
-});
 test("preço vem do servidor e somente link sandbox pode ser entregue", async () => {
   let pref;
   const app=createPortal(env,async (u,opts)=>{

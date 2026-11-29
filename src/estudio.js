@@ -1,18 +1,13 @@
-import { configurarCriacao, configurarDescoberta } from "./criacao.js";
-import { configurarMontagem } from "./montagem.js";
 import { abrirBiblioteca } from "./biblioteca.js";
 
 const $ = id => document.getElementById(id);
 const estudio = $("estudio-web");
 
-export function abrirEstudio(conta, voltar, verificarAcesso, requisitar) {
+export function abrirEstudio(conta, voltar, requisitar) {
   const sessao = new AbortController();
   const {signal} = sessao;
   const adicionar = abrirBiblioteca(conta,signal);
-  const abas = [
-    ["aba-cortes", "painel-clipes"], ["aba-criacao", "form-criacao"],
-    ["aba-descobrir", "form-descobrir"], ["aba-montagem", "form-montagem"],
-  ];
+  const abas = [["aba-cortes", "painel-clipes"], ["aba-monetizar", "guia-monetizar"]];
   const selecionar = id => {
     for (const [aba,painel] of abas) {
       $(painel).hidden = aba !== id;
@@ -21,17 +16,10 @@ export function abrirEstudio(conta, voltar, verificarAcesso, requisitar) {
     $("titulo-estudio").textContent = $(id).textContent;
   };
   abas.forEach(([id]) => { $(id).onclick = () => selecionar(id); });
-  configurarMontagem(verificarAcesso,signal);
-  configurarCriacao(requisitar,signal);
-  configurarDescoberta(requisitar,signal);
   configurarClipes(requisitar,adicionar,signal);
 
   $("fechar-estudio").onclick = () => {
     sessao.abort();
-    for (const id of ["form-criacao","form-descobrir"]) $(id).reset();
-    $("resultado-criacao").hidden = true;
-    $("gerar-roteiro").disabled = false;
-    $("status-criacao").textContent = "";
     estudio.hidden = true;
     $("portal-publico").hidden = false;
     voltar();
@@ -84,12 +72,12 @@ function configurarClipes(requisitar, adicionar, signal) {
     botao.disabled = true;
     status.textContent = "Enviando o link para processamento…";
     try {
-      if (!lote.id) ({id:lote.id} = await requisitar("/api/clipes-iniciar",dados,"",signal));
+      if (!lote.id) ({id:lote.id} = await requisitar("/api/clipes-iniciar",dados,signal));
       const prazo = Date.now() + 12 * 60 * 1000;
       let resultado;
       while (Date.now() < prazo) {
         signal.throwIfAborted();
-        resultado = await requisitar("/api/clipes-estado",{id:lote.id},"",signal);
+        resultado = await requisitar("/api/clipes-estado",{id:lote.id},signal);
         if (resultado.estado === "pronto") break;
         if (resultado.estado === "erro") {
           lote = undefined;
@@ -106,7 +94,7 @@ function configurarClipes(requisitar, adicionar, signal) {
         let inicio = 0;
         let total;
         do {
-          const parte = await requisitar("/api/clipes-arquivo",{id:lote.id,nome:item.nome,inicio},"",signal);
+          const parte = await requisitar("/api/clipes-arquivo",{id:lote.id,nome:item.nome,inicio},signal);
           if (!parte.blob.size || (total !== undefined && total !== parte.total)) throw Error("O clipe chegou incompleto.");
           partes.push(parte.blob);
           inicio += parte.blob.size;

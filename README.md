@@ -24,35 +24,15 @@ on conflict (email) do update set expires_at = excluded.expires_at;
 
 A pessoa precisa confirmar esse mesmo e-mail ou entrar pelo Google com a conta correspondente. Para revogar um convite, exclua a linha desse e-mail em `studio_invites`. Um acesso concedido por pagamento segue a validade do próprio pedido.
 
-## Testar checkout
+## Piloto de clipes no plano gratuito
 
-Crie uma aplicação Checkout Pro (via Preferences API) em Suas integrações no Mercado Pago. Use uma conta de teste como vendedor e outra como comprador.
+Os cortes por link usam um contêiner com FFmpeg e yt-dlp. O Blueprint `render.yaml` usa o plano Free do Render e a branch `piloto-clipes-links`. Use um workspace sem forma de pagamento para que a hospedagem pare ao atingir os limites gratuitos. Use uma instância e configure `CLIP_WORKER_TOKEN` como um segredo aleatório de pelo menos 32 caracteres ASCII alfanuméricos, hífens ou sublinhados. Na Netlify, adicione o mesmo segredo como variável de Functions e a origem HTTPS do serviço em `CLIP_WORKER_URL`.
 
-1. Em configuração de Webhooks do Mercado Pago, selecione o ambiente de teste, cadastre `https://SEU-SITE.netlify.app/api/mp-webhook` e selecione o evento Pagamentos. Use um domínio estável que o Mercado Pago consiga alcançar sem login na Netlify.
-2. Em Project configuration → Environment variables no projeto da Netlify, adicione `MP_ACCESS_TOKEN` com o token do vendedor de teste, `MP_COLLECTOR_ID` com o User ID do vendedor que corresponde ao token e `MP_WEBHOOK_SECRET` com a assinatura secreta do webhook. Marque o token e a assinatura como segredos. Salve as credenciais diretamente no painel da Netlify no ambiente do deploy de teste.
-3. Confirme `PORTAL_ORIGIN` com o endereço HTTPS da Netlify sem a barra ao final, defina `CHECKOUT_MODE=sandbox` no ambiente de teste e faça um novo deploy. O arquivo `.env.example` lista os nomes das variáveis sem os valores.
+Teste um canal público do YouTube, um perfil do TikTok e um link individual no serviço hospedado antes de publicar no portal principal. O piloto aceita até cinco originais de até três minutos por lote e até 18 clipes. Instagram e Facebook entram por link individual quando disponibilizam a mídia. Os resultados ficam temporariamente no serviço e são salvos na biblioteca do navegador. O serviço gratuito pode dormir ou reiniciar e perder os pedidos ativos.
 
-Com `CHECKOUT_MODE=sandbox`, o portal abre apenas o checkout de teste e só ativa o acesso após confirmar o pagamento com o Mercado Pago. O mensal custa R$ 10 e libera 30 dias, com renovação manual. O vitalício custa R$ 24,90 em pagamento único e libera acesso sem vencimento. Confira no checkout se o Pix está disponível para a conta de teste. O piloto aceita apenas transações simuladas.
-
-Valide com uma segunda conta se um usuário novo aparece sem acesso, recebe a liberação após convite ou aprovação, e perde a liberação de teste após revogação ou estorno. Confira também se o redirecionamento de volta ao portal, sozinho, jamais ativa o acesso.
-
-Para o lançamento, será preciso implementar e validar o modo de produção com as credenciais de produção e vincular as permissões do portal ao estúdio. Este pacote permite o teste de integração. O modo `sandbox` recusa pagamentos reais.
-
-## Produção de vídeo
-
-O portal controla acesso ao piloto. Os cortes e as gerações continuam na instalação Windows. Essa instalação usa Flask, FFmpeg, arquivos locais e um perfil dedicado do Chrome para as sessões do Gemini e do Flow. O botão de login do Google do portal autentica a conta no Supabase.
-
-Antes de vender a ferramenta, valide a instalação em um segundo Windows com o perfil e a conta Google de outro usuário. Teste uma geração completa até o download e um fluxo de cortes. Para oferecer produção inteiramente online, será preciso hospedar os trabalhos de vídeo com armazenamento e credenciais isolados por conta, definir os limites de uso e validar os serviços Google que farão a geração.
+O portal do piloto usa autenticação do Supabase, processamento de clipes e o guia de publicação com imagens estáticas. Os planos continuam por atendimento no WhatsApp e a liberação por e-mail continua manual.
 
 ## Desenvolvimento
-
-### Piloto de clipes por link e imagens da OpenAI
-
-Os recortes por link usam um serviço separado com FFmpeg e yt-dlp. O Blueprint `render.yaml` cria o serviço de teste Docker a partir da branch `piloto-clipes-links`. Use uma única instância e defina `CLIP_WORKER_TOKEN` como um segredo aleatório de pelo menos 32 caracteres ASCII alfanuméricos, hífens ou sublinhados. Configure o mesmo segredo na Netlify e a URL HTTPS do serviço em `CLIP_WORKER_URL`. O portal autentica o cliente, verifica o acesso e passa apenas o identificador da conta ao serviço. Os arquivos ficam temporariamente no serviço e são copiados para a biblioteca do navegador.
-
-Teste links públicos de um canal YouTube e de um perfil TikTok, além de um vídeo individual. Instagram e Facebook entram por link individual de vídeo, conforme a plataforma disponibilizar os arquivos. O piloto aceita até cinco originais de até três minutos por lote e até 18 clipes. Os pedidos e arquivos temporários ficam na única instância e expiram em uma hora após o fim. Reiniciar a instância encerra os pedidos ativos. Valide o processamento no serviço hospedado antes de publicar a branch no portal principal.
-
-Para ativar imagens OpenAI, aplique `supabase/006_cota_openai.sql` e guarde `STUDIO_OPENAI_API_KEY` como segredo de Functions na Netlify. A função limita o piloto a dez solicitações de imagem por dia no total e cinco por conta no horário de Brasília. O Gemini continua responsável pelo roteiro. A OpenAI é chamada apenas pelo servidor do Estúdio.
 
 ```sh
 npm ci

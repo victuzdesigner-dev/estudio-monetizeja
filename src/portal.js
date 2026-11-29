@@ -92,11 +92,8 @@ function entrarNoEstudio() {
   if (!conta?.acesso || !$("estudio-web").hidden) return;
   if (voltouDoCheckout) history.replaceState(null, "", "/");
   dialog.close();
-  abrirEstudio(conta.email, () => abrir(), async () => {
-    await atualizar();
-    return Boolean(conta?.acesso);
-  }, async (rota, dados, chave, signal) => {
-    if (demo) throw new Error("Entre no portal publicado para processar links ou gerar cenas.");
+  abrirEstudio(conta.email, () => abrir(), async (rota, dados, signal) => {
+    if (demo) throw new Error("O processamento de links precisa do servidor de clipes hospedado.");
     if (rota === "/api/clipes-iniciar") return autenticado(rota,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(dados),signal});
     if (rota === "/api/clipes-estado") return autenticado(`${rota}?${new URLSearchParams(dados)}`,{signal});
     if (rota === "/api/clipes-arquivo") {
@@ -108,22 +105,7 @@ function entrarNoEstudio() {
       if (arquivo.status !== 206 || !Number.isSafeInteger(total) || total < 1) throw Error("O clipe chegou em um formato inválido.");
       return {blob:await arquivo.blob(),total};
     }
-    if (rota === "/api/descobrir") return autenticado(`${rota}?${new URLSearchParams(dados)}`, {headers:{"x-youtube-key":chave}, signal});
-    if (rota === "/api/video-estado") return autenticado(`${rota}?${new URLSearchParams(dados)}`, {headers:{"x-gemini-key":chave}, signal});
-    const options = {
-      method:"POST", headers:{"Content-Type":"application/json", "x-gemini-key":chave},
-      body:JSON.stringify(dados), signal,
-    };
-    if (rota !== "/api/cena" && rota !== "/api/video-arquivo") return autenticado(rota, options);
-    const { data } = await cliente.auth.getSession();
-    if (!data.session) throw new Error("Entre novamente no portal.");
-    const auth = {Authorization:"Bearer " + data.session.access_token};
-    const resposta = rota === "/api/video-arquivo"
-      ? await fetch(`${rota}?${new URLSearchParams(dados)}`, {headers:{...auth,"x-gemini-key":chave}, signal})
-      : await fetch(rota, {...options, headers:{...options.headers, ...auth}});
-    if (resposta.status === 202 && rota === "/api/video-arquivo") return null;
-    if (!resposta.ok) throw new Error((await resposta.json()).erro || "Não foi possível gerar a imagem.");
-    return resposta.blob();
+    throw Error("Operação de clipes desconhecida.");
   });
 }
 $("abrir-estudio").onclick = entrarNoEstudio;

@@ -176,6 +176,32 @@ input{min-height:42px;padding:8px 11px;background:#110f0d;border:1px solid #6345
 .clipes-campos { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); gap: .8rem; }
 #biblioteca-vazia { margin-top: 1rem; padding: 1.35rem; border: 1px dashed var(--studio-line); border-radius: 12px; text-align: center; }
 #status-corte { margin-bottom: .85rem; }
+.hero-previews:has(> :only-child) { grid-template-columns: minmax(0,300px); justify-content: center; }
+.hero-previews:has(> :only-child) .preview { transform: rotate(4deg); }
+.guia-hero {
+  display: flex; align-items: flex-end; min-height: clamp(220px,32vw,340px); padding: clamp(1.25rem,4vw,2.5rem);
+  border: 1px solid #4b3832; border-radius: 20px; background-color: #261815;
+  background-image: linear-gradient(90deg,#100d12f5 0%,#1c1215b5 54%,#1c121550),url('/estudio.jpg');
+  background-position: center; background-size: cover; margin-bottom: 1rem;
+}
+.guia-hero h2 { font-size: clamp(1.65rem,4vw,3rem); letter-spacing: -.055em; line-height: 1.04; }
+.guia-hero p { max-width: 52ch; color: #e9dde0; line-height: 1.55; margin-top: .75rem; }
+.guia-grade { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+.guia-cartao, .guia-painel { background: var(--studio-panel); border: 1px solid var(--studio-line); border-radius: 16px; overflow: hidden; }
+.guia-cartao > div, .guia-painel { padding: 1.15rem; }
+.guia-cartao > img { width: 100%; height: clamp(132px,21vw,200px); display: block; object-fit: cover; object-position: center 42%; }
+.guia-cartao h3, .guia-painel h3 { font-size: 1.12rem; letter-spacing: -.02em; margin-bottom: .5rem; }
+.guia-cartao p, .guia-painel li { color: #cbc8d3; line-height: 1.6; font-size: .93rem; }
+.guia-cartao p + p { margin-top: .55rem; }
+.guia-cartao a, .guia-painel a { display: inline-block; margin-top: .8rem; font-size: .84rem; }
+.guia-turnos { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.guia-turnos div { min-width: 0; display: grid; gap: .3rem; padding: .85rem; background: #2b201f; border: 1px solid #5a3930; border-radius: 11px; }
+.guia-turnos strong { color: var(--orange-hi); font-size: 1.65rem; }
+.guia-turnos span { color: #e8d9dc; font-size: .82rem; }
+.guia-painel { margin-top: 1rem; }
+.guia-painel ol { margin: .6rem 0 0; padding-left: 1.25rem; }
+.guia-painel li + li { margin-top: .4rem; }
+@media (max-width: 620px) { .guia-grade { grid-template-columns: minmax(0,1fr); } }
 #lista-cortes label { display: flex; align-items: center; }
 #resultado-criacao { display: grid; gap: .9rem; }
 .novelinha-cabecalho { border-top: 1px solid var(--studio-line); padding-top: 1rem; display: grid; gap: .35rem; }
