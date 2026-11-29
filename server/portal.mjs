@@ -179,10 +179,22 @@ async function webhook(req, s, fetcher) {
   const event = await req.json().catch(() => null);
   if (event?.type !== "payment" || String(event?.data?.id) !== id) return new Response(null,{status:200});
   const payment = await getJSON(fetcher, mp + "/v1/payments/" + id, {headers:{Authorization:"Bearer " + s.env.MP_ACCESS_TOKEN}});
-  if (!uuid.test(payment.external_reference || "")) return new Response(null,{status:200});
+  if (!uuid.test(payment.external_reference || "")) {
+    console.warn("Pagamento sem referência de pedido reconhecida");
+    return new Response(null,{status:200});
+  }
   const [order] = await table(s,fetcher,"studio_orders?"+qs({id:"eq."+payment.external_reference,mode:"eq.sandbox",select:"id,amount_cents"}));
   const record = order && conciliarPagamento(payment,order,s.env.MP_COLLECTOR_ID,id);
   if (record) await table(s,fetcher,"rpc/studio_record_payment",asJSON(record));
+  else console.warn("Pagamento não conciliado", {
+    pedidoEncontrado: Boolean(order),
+    sandbox: payment.live_mode === false,
+    vendedorConfere: String(payment.collector_id) === s.env.MP_COLLECTOR_ID,
+    identificadorConfere: String(payment.id) === id,
+    moedaConfere: payment.currency_id === "BRL",
+    valorConfere: Boolean(order && Math.round(Number(payment.transaction_amount) * 100) === order.amount_cents),
+    dataValida: Number.isFinite(Date.parse(payment.date_last_updated)),
+  });
   return new Response(null,{status:200});
 }
 
