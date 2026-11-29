@@ -138,6 +138,7 @@
     <nav class="intervalo-corte" aria-label="Ferramentas do Estúdio">
       <button type="button" id="aba-cortes" aria-pressed="true">Cortes</button>
       <button type="button" id="aba-criacao" aria-pressed="false">Criar novelinha</button>
+      <button type="button" id="aba-prompts" aria-pressed="false">Gerar por prompts</button>
       <button type="button" id="aba-descobrir" aria-pressed="false">Descobrir</button>
       <button type="button" id="aba-montagem" aria-pressed="false">Montar episódio</button>
     </nav>
@@ -175,6 +176,14 @@
         <ol id="lista-cenas"></ol>
         <label>Legenda da postagem <textarea id="legenda-novelinha" rows="3"></textarea></label>
       </div>
+    </form>
+    <form id="form-prompts" hidden>
+      <label>Prompts das cenas <textarea id="prompts-episodio" required rows="8" maxlength="12600" placeholder="Cole um prompt por bloco, deixando uma linha em branco entre as cenas"></textarea></label>
+      <label>Chave Gemini com faturamento ativo <input id="chave-video" type="password" autocomplete="off" required maxlength="200"></label>
+      <p>Até 5 cenas verticais de 8 segundos em 360p. Estimativa do Google de US$ 0,18 por cena, mais o custo do prompt.</p>
+      <label class="aceite-video"><input id="aceite-video" type="checkbox" required> Autorizo a geração paga na minha conta Gemini.</label>
+      <button type="submit" id="gerar-prompts">Gerar e montar episódio</button>
+      <p id="status-prompts" role="status"></p>
     </form>
     <form id="form-descobrir" hidden>
       <label>Nicho <input id="nicho-estudio" maxlength="80" list="nichos-estudio" placeholder="Escolha ou digite um nicho"></label>

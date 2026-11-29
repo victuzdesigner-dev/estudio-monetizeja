@@ -1,5 +1,6 @@
 import { configurarCriacao, configurarDescoberta } from "./criacao.js";
 import { configurarMontagem } from "./montagem.js";
+import { configurarPrompts } from "./video-prompts.js";
 
 const $ = id => document.getElementById(id);
 const estudio = $("estudio-web");
@@ -105,7 +106,7 @@ export function abrirEstudio(voltar, verificarAcesso, requisitar) {
   const corte = $("form-corte");
   const criacao = $("form-criacao");
   const descobrir = $("form-descobrir");
-  const abas = [["aba-cortes", corte], ["aba-criacao", criacao], ["aba-descobrir", descobrir], ["aba-montagem", $("form-montagem")]];
+  const abas = [["aba-cortes", corte], ["aba-criacao", criacao], ["aba-prompts", $("form-prompts")], ["aba-descobrir", descobrir], ["aba-montagem", $("form-montagem")]];
   for (const [id, form] of abas) {
     form.hidden = form !== corte;
     $(id).setAttribute("aria-pressed", String(form === corte));
@@ -118,10 +119,12 @@ export function abrirEstudio(voltar, verificarAcesso, requisitar) {
     };
   }
   const importarVideos = configurarMontagem(verificarAcesso, sessao.signal);
-  configurarCriacao(requisitar, sessao.signal, arquivos => {
+  const receberVideos = arquivos => {
     $("aba-montagem").click();
     importarVideos(arquivos);
-  });
+  };
+  configurarCriacao(requisitar, sessao.signal, receberVideos);
+  configurarPrompts(requisitar, sessao.signal, receberVideos);
   configurarDescoberta(requisitar, sessao.signal);
   const atualizarModo = () => {
     inicio.closest(".intervalo-corte").hidden = modo.value !== "trecho";

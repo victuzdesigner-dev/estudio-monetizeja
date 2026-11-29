@@ -297,11 +297,79 @@ async function descobrir(req, env, fetcher) {
   }))});
 }
 
+const apiGemini = "https://generativelanguage.googleapis.com/v1beta/";
+
+async function videoPorPrompt(req, s, fetcher, user, rota) {
+  if (!await access(user,s,fetcher)) return json({erro:"Sua conta precisa de acesso ao Estúdio."},403);
+  const chave = req.headers.get("x-gemini-key") || "";
+  if (!/^[\w-]{20,200}$/.test(chave)) return json({erro:"Informe uma chave Gemini com faturamento ativo."},400);
+  const headers = {"x-goog-api-key":chave};
+  const opcoes = {headers, redirect:"error", signal:AbortSignal.timeout(45000)};
+  const params = new URL(req.url).searchParams;
+  const id = params.get("id") || "";
+  let resposta;
+  if (rota === "/api/video-gerar") {
+    const entrada = await req.json().catch(() => null);
+    const prompt = typeof entrada?.prompt === "string" ? entrada.prompt.trim() : "";
+    if (entrada?.aceitouCusto !== true || !prompt || prompt.length > 2500) return json({erro:"Confira o prompt e confirme o custo da geração."},400);
+    resposta = await fetcher(apiGemini + "interactions", {...opcoes,...asJSON({
+      model:"gemini-omni-1.2-flash", input:prompt, background:true, store:true,
+      response_format:{type:"video",aspect_ratio:"9:16",resolution:"360p",duration:"8s",delivery:"uri"},
+    },"POST",headers)});
+  } else {
+    if (!/^[\w-]{3,220}$/.test(id)) return json({erro:"Identificador de cena inválido."},400);
+    if (rota === "/api/video-estado") resposta = await fetcher(apiGemini + "interactions/" + id, opcoes);
+    else {
+      const estado = await fetcher(apiGemini + "files/" + id,opcoes);
+      if (estado.status === 404) return json({pendente:true},202);
+      if (!estado.ok) return json({erro:"Não consegui consultar o arquivo desta cena no Gemini."},422);
+      const {state} = await estado.json();
+      if (state === "PROCESSING") return json({pendente:true},202);
+      if (state !== "ACTIVE") return json({erro:"O Gemini não conseguiu disponibilizar o clipe desta cena."},422);
+      const download = await fetcher(`${apiGemini}files/${id}:download?alt=media`, {...opcoes,redirect:"manual"});
+      let arquivo = download;
+      if ([301,302,303,307,308].includes(download.status)) {
+        const destino = new URL(download.headers.get("location") || "/",apiGemini);
+        if (destino.protocol !== "https:" || destino.username || destino.password || destino.port ||
+            !(destino.hostname === "storage.googleapis.com" || destino.hostname.endsWith(".googleusercontent.com"))) {
+          return json({erro:"O endereço de download devolvido pelo Gemini não é compatível."},502);
+        }
+        arquivo = await fetcher(destino.href,{signal:opcoes.signal,redirect:"error"});
+      }
+      if (arquivo.status === 404 || arquivo.status === 409) return json({pendente:true},202);
+      if (!arquivo.ok || !/^video\/mp4(?:;|$)/i.test(arquivo.headers.get("content-type") || "") || !arquivo.body) {
+        return json({erro:"O Gemini ainda não liberou um MP4 utilizável para esta cena."},422);
+      }
+      const maximo = 18 * 1024 * 1024;
+      if (Number(arquivo.headers.get("content-length")) > maximo) return json({erro:"O clipe excede o limite de exportação do portal."},413);
+      let bytes = 0;
+      const stream = arquivo.body.pipeThrough(new TransformStream({transform(parte,controle) {
+        bytes += parte.byteLength;
+        if (bytes > maximo) controle.error(new Error("Clipe acima do limite de exportação."));
+        else controle.enqueue(parte);
+      }}));
+      return new Response(stream,{headers:{"Content-Type":"video/mp4","Cache-Control":"no-store"}});
+    }
+  }
+  if (resposta.status === 429) return json({erro:"A cota do Gemini foi atingida. Confira seu projeto no Google AI Studio."},429);
+  if (!resposta.ok) return json({erro:"O Gemini recusou a geração. Confira a chave, o faturamento e a disponibilidade do modelo."},422);
+  const dados = await resposta.json();
+  if (!/^[\w-]{3,220}$/.test(dados.id || "")) return json({erro:"O Gemini não devolveu o identificador da geração."},502);
+  const midia = dados.output_video || (dados.steps || []).filter(p => p.type === "model_output")
+    .flatMap(p => p.content || []).find(p => p.type === "video");
+  const arquivo = typeof midia?.uri === "string" && midia.uri.match(/^(?:https:\/\/generativelanguage\.googleapis\.com\/(?:download\/)?v1beta\/)?files\/([\w-]+)(?::download)?(?:\?.*)?$/)?.[1];
+  if (dados.status === "completed" && !arquivo) return json({erro:"O Gemini concluiu a cena sem devolver um vídeo para baixar."},422);
+  if (["failed","cancelled","incomplete","requires_action"].includes(dados.status)) return json({erro:"A geração desta cena foi interrompida pelo Gemini."},422);
+  return json({id:dados.id, ...(arquivo ? {arquivo} : {})});
+}
+
 export function createPortal(env = process.env, fetcher = fetch) {
   return async function handle(req) {
     const route = new URL(req.url).pathname;
     const s = settings(env);
     const methods = {"/api/config":"GET","/api/conta":"GET","/api/checkout":"POST","/api/mp-webhook":"POST","/api/mp-webhook-producao":"POST","/api/roteiro":"POST","/api/cena":"POST","/api/descobrir":"GET"};
+    const rotasVideo = {"/api/video-gerar":"POST","/api/video-estado":"GET","/api/video-arquivo":"GET"};
+    Object.assign(methods,rotasVideo);
     if (!Object.hasOwn(methods,route)) return json({erro:"Página não encontrada."},404);
     if (req.method !== methods[route]) return json({erro:"Método não permitido."},405);
     if (route === "/api/config") return json({
@@ -319,6 +387,7 @@ export function createPortal(env = process.env, fetcher = fetch) {
       if (route === "/api/roteiro") return await criarRoteiro(req,s,fetcher,user);
       if (route === "/api/cena") return await criarRoteiro(req,s,fetcher,user,true);
       if (route === "/api/descobrir") return await descobrir(req,env,fetcher);
+      if (Object.hasOwn(rotasVideo,route)) return await videoPorPrompt(req,s,fetcher,user,route);
       return json({ email:user.email, acesso:await access(user,s,fetcher), checkout:s.checkout, checkoutMode:s.mode });
     } catch {
       return json({erro:"Serviço indisponível no momento. Tente novamente."},502);

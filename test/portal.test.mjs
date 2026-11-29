@@ -75,6 +75,33 @@ test("roteiro usa a chave do cliente somente no Gemini e exige acesso ao estúdi
   assert.deepEqual(await (await enviar(3)).json(), {projeto});
   assert.equal(chamadas, 1);
 });
+test("vídeo exige confirmação de custo e recupera o MP4 sem transmitir a chave ao armazenamento", async () => {
+  const chave = "gemini-chave-ficticia-para-video";
+  const app = createPortal(env, async (url, opts) => {
+    if (url.includes("/auth/v1/user")) return newUser(true);
+    if (url.includes("studio_invites")) return mock([{expires_at:null}]);
+    if (url.includes("studio_orders")) return mock([]);
+    if (url === "https://storage.googleapis.com/exemplo/clip.mp4") {
+      assert.equal(opts.headers,undefined);
+      return new Response(new Uint8Array([1,2,3]),{headers:{"Content-Type":"video/mp4"}});
+    }
+    assert.equal(opts.headers["x-goog-api-key"],chave);
+    if (url.endsWith("/interactions")) {
+      assert.deepEqual(JSON.parse(opts.body).response_format,{type:"video",aspect_ratio:"9:16",resolution:"360p",duration:"8s",delivery:"uri"});
+      return mock({id:"v1_tarefa",status:"in_progress"});
+    }
+    if (url.endsWith("/interactions/v1_tarefa")) return mock({id:"v1_tarefa",status:"completed",steps:[{type:"model_output",content:[{type:"video",uri:"files/clip123"}]}]});
+    if (url.endsWith("/files/clip123")) return mock({state:"ACTIVE"});
+    assert.match(url,/\/files\/clip123:download/);
+    return new Response(null,{status:302,headers:{Location:"https://storage.googleapis.com/exemplo/clip.mp4"}});
+  });
+  const headers = {...signedUser,"x-gemini-key":chave};
+  assert.equal((await app(post("/api/video-gerar",{prompt:"Uma cena"},headers))).status,400);
+  assert.deepEqual(await (await app(post("/api/video-gerar",{prompt:"Uma cena",aceitouCusto:true},headers))).json(),{id:"v1_tarefa"});
+  assert.deepEqual(await (await app(get("/api/video-estado?id=v1_tarefa",headers))).json(),{id:"v1_tarefa",arquivo:"clip123"});
+  const video = await app(get("/api/video-arquivo?id=clip123",headers));
+  assert.deepEqual([...new Uint8Array(await video.arrayBuffer())],[1,2,3]);
+});
 test("Descobrir consulta vídeos recentes e resolve o identificador do perfil", async () => {
   const chave = "youtube-chave-ficticia-de-teste";
   const app = createPortal(env, async (url, opts) => {
