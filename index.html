@@ -159,19 +159,18 @@
     </form>
     <form id="form-criacao" hidden>
       <label>Ideia para a novelinha <textarea id="ideia-novelinha" required maxlength="2500" rows="3" placeholder="Descreva os personagens, o gênero e o que acontece"></textarea></label>
-      <label>Quantidade de cenas <input id="cenas-novelinha" type="number" min="1" max="10" value="5" required></label>
-      <label>Chave da API Gemini <input id="chave-gemini" type="password" autocomplete="off" required maxlength="200"></label>
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Obter chave no Google AI Studio</a>
-      <button type="submit" id="gerar-roteiro">Gerar roteiro e prompts</button>
+      <label>Quantidade de cenas <input id="cenas-novelinha" type="number" min="1" max="5" value="5" required></label>
+      <p>Até cinco imagens por dia. Gere as cenas aqui e use as imagens e os prompts no seu Google Flow.</p>
+      <button type="submit" id="gerar-roteiro">Gerar roteiro e imagens</button>
       <p id="status-criacao" role="status"></p>
       <div id="resultado-criacao" hidden>
         <h3 id="titulo-novelinha"></h3><p id="sinopse-novelinha"></p>
-        <button type="button" id="gerar-imagens">Gerar imagens das cenas</button>
-        <button type="button" id="gerar-episodio-flow">Gerar vídeos com meus créditos do Flow</button>
+        <button type="button" id="gerar-imagens" hidden>Continuar imagens</button>
         <details><summary>Configurar o conector do Flow · piloto</summary>
           <p>Instale o conector no Chrome, recarregue este portal e abra um projeto do Flow com sua conta Google. Selecione o modo Vídeo e uma saída por cena. Deixe o campo de prompt vazio.</p>
           <a href="/conector-flow.zip" download>Baixar conector do Chrome</a>
           <p>Extraia o ZIP. Em <code>chrome://extensions</code>, ative o modo desenvolvedor e use <strong>Carregar sem compactação</strong> para abrir a pasta extraída.</p>
+          <button type="button" id="gerar-episodio-flow">Gerar vídeos com meus créditos do Flow</button>
         </details>
         <ol id="lista-cenas"></ol>
         <label>Legenda da postagem <textarea id="legenda-novelinha" rows="3"></textarea></label>

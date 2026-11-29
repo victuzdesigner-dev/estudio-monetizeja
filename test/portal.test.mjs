@@ -52,15 +52,20 @@ test("convite pertence ao endereço confirmado", async () => {
   });
   assert.deepEqual((await (await app(get("/api/conta",signedUser))).json()).acesso,{tipo:"convite",ate:null});
 });
-test("roteiro usa a chave do cliente somente no Gemini e exige acesso ao estúdio", async () => {
+test("roteiro usa a chave do Estúdio, exige acesso e respeita a cota", async () => {
   let liberado = false;
+  let cota = "ok";
   let chamadas = 0;
   const chave = "gemini-chave-ficticia-para-teste";
   const projeto = {titulo:"Família",sinopse:"Uma história curta",legenda:"Parte 1",cenas:Array.from({length:3},() => ({titulo:"Cena",falas:"Oi",imagem:"Retrato",video:"Movimento"}))};
-  const app = createPortal(env, async (url, opts) => {
+  const app = createPortal({...env,STUDIO_GEMINI_API_KEY:chave}, async (url, opts) => {
     if (url.includes("/auth/v1/user")) return newUser(true);
     if (url.includes("studio_invites")) return mock(liberado ? [{expires_at:null}] : []);
     if (url.includes("studio_orders")) return mock([]);
+    if (url.endsWith("/rpc/studio_reserve_creation")) {
+      assert.deepEqual(JSON.parse(opts.body),{p_account:userId,p_kind:"script"});
+      return mock(cota);
+    }
     assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent");
     assert.equal(opts.headers["x-goog-api-key"], chave);
     assert.equal(opts.headers.Authorization, undefined);
@@ -68,10 +73,13 @@ test("roteiro usa a chave do cliente somente no Gemini e exige acesso ao estúdi
     chamadas++;
     return mock({candidates:[{content:{parts:[{text:JSON.stringify(projeto)}]}}]});
   });
-  const enviar = cenas => app(post("/api/roteiro", {ideia:"Uma história de família", cenas}, {...signedUser,"x-gemini-key":chave}));
+  const enviar = cenas => app(post("/api/roteiro", {ideia:"Uma história de família", cenas}, {...signedUser,"x-gemini-key":"ignorar-chave-do-cliente"}));
   assert.equal((await enviar(3)).status, 403);
   liberado = true;
   assert.equal((await enviar(11)).status, 400);
+  cota = "account";
+  assert.equal((await enviar(3)).status, 429);
+  cota = "ok";
   assert.deepEqual(await (await enviar(3)).json(), {projeto});
   assert.equal(chamadas, 1);
 });

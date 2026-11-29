@@ -216,29 +216,32 @@ async function webhook(req, s, fetcher, mode) {
   return new Response(null,{status:200});
 }
 
-async function criarRoteiro(req, s, fetcher, user, imagem = false) {
+async function criarRoteiro(req, s, fetcher, user, chave, imagem = false) {
   if (!await access(user, s, fetcher)) return json({erro:"Sua conta precisa de acesso ao Estúdio."},403);
-  const chave = req.headers.get("x-gemini-key") || "";
+  if (!/^[\w-]{20,200}$/.test(chave || "")) return json({erro:"A criação de cenas ainda está sendo configurada no Estúdio."},503);
   const raw = await req.text();
   if (raw.length > 16000) return json({erro:"A ideia ultrapassa o limite de tamanho."},413);
   let entrada;
   try { entrada = JSON.parse(raw); } catch { return json({erro:"Envie uma ideia e a quantidade de cenas."},400); }
   const ideia = typeof entrada?.ideia === "string" ? entrada.ideia.trim() : "";
   const cenas = entrada?.cenas;
+  if (!ideia || ideia.length > 2500 || (!imagem && (!Number.isInteger(cenas) || cenas < 1 || cenas > 5))) {
+    return json({erro:"Confira a ideia e a quantidade de cenas."},400);
+  }
+  const cota = await table(s,fetcher,"rpc/studio_reserve_creation",asJSON({p_account:user.id,p_kind:imagem ? "image" : "script"}));
+  if (cota === "account") return json({erro:"Você atingiu o limite diário de criação. A cota renova à meia-noite, horário de Brasília."},429);
+  if (cota === "global") return json({erro:"O Estúdio atingiu o limite diário de criação. A cota renova à meia-noite, horário de Brasília."},429);
+  if (cota !== "ok") return json({erro:"Não foi possível reservar uma geração. Tente mais tarde."},503);
   if (imagem) {
-    if (!ideia || ideia.length > 2500 || !/^[\w-]{20,200}$/.test(chave)) return json({erro:"Confira a descrição da cena e a chave Gemini."},400);
     const resposta = await fetcher("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-image:generateContent", {
       ...asJSON({contents:[{parts:[{text:ideia}]}],generationConfig:{responseModalities:["IMAGE"],imageConfig:{aspectRatio:"9:16"}}},"POST",{"x-goog-api-key":chave}),
       signal:AbortSignal.timeout(40000),
     });
-    if (!resposta.ok) return json({erro:"A imagem não foi gerada. Confira o acesso e a cota de imagens desta chave Gemini."}, resposta.status === 429 ? 429 : 422);
+    if (!resposta.ok) return json({erro:"O serviço de imagens do Estúdio não conseguiu gerar esta cena."}, resposta.status === 429 ? 429 : 422);
     const dados = await resposta.json();
     const img = dados.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData;
     if (!img || !/^image\/(jpeg|png|webp)$/.test(img.mimeType)) return json({erro:"O Gemini não devolveu uma imagem para esta cena."},422);
     return new Response(Buffer.from(img.data,"base64"),{headers:{"Content-Type":img.mimeType,"Cache-Control":"no-store"}});
-  }
-  if (!ideia || ideia.length > 2500 || !Number.isInteger(cenas) || cenas < 1 || cenas > 10 || !/^[\w-]{20,200}$/.test(chave)) {
-    return json({erro:"Confira a ideia, o número de cenas e a chave da API Gemini."},400);
   }
   const resposta = await fetcher("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent", {
     ...asJSON({
@@ -255,8 +258,8 @@ async function criarRoteiro(req, s, fetcher, user, imagem = false) {
     }, "POST", {"x-goog-api-key":chave}),
     signal:AbortSignal.timeout(22000),
   });
-  if (resposta.status === 429) return json({erro:"O Gemini atingiu a cota desta chave. Confira o limite no Google AI Studio."},429);
-  if ([400,401,403].includes(resposta.status)) return json({erro:"O Gemini recusou a solicitação. Confira a chave e as permissões no Google AI Studio."},422);
+  if (resposta.status === 429) return json({erro:"O serviço de roteiro do Estúdio está com a cota temporariamente ocupada."},429);
+  if ([400,401,403].includes(resposta.status)) return json({erro:"O serviço de roteiro do Estúdio recusou a solicitação."},422);
   if (!resposta.ok) return json({erro:"O Gemini está indisponível. Tente novamente em instantes."},502);
   const dados = await resposta.json();
   const roteiro = (dados.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("\n").trim();
@@ -384,8 +387,8 @@ export function createPortal(env = process.env, fetcher = fetch) {
       const user = await verifiedUser(req,s,fetcher);
       if (!user) return json({erro:"Entre com uma conta de e-mail confirmado."},401);
       if (route === "/api/checkout") return await createCheckout(req,s,fetcher,user);
-      if (route === "/api/roteiro") return await criarRoteiro(req,s,fetcher,user);
-      if (route === "/api/cena") return await criarRoteiro(req,s,fetcher,user,true);
+      if (route === "/api/roteiro") return await criarRoteiro(req,s,fetcher,user,env.STUDIO_GEMINI_API_KEY);
+      if (route === "/api/cena") return await criarRoteiro(req,s,fetcher,user,env.STUDIO_GEMINI_API_KEY,true);
       if (route === "/api/descobrir") return await descobrir(req,env,fetcher);
       if (Object.hasOwn(rotasVideo,route)) return await videoPorPrompt(req,s,fetcher,user,route);
       return json({ email:user.email, acesso:await access(user,s,fetcher), checkout:s.checkout, checkoutMode:s.mode });

@@ -4,7 +4,6 @@ const $ = id => document.getElementById(id);
 
 export function configurarCriacao(requisitar, signal, receberVideos) {
   const status = $("status-criacao");
-  const chave = $("chave-gemini");
   const lista = $("lista-cenas");
   const urls = new Set();
   const limpar = () => {
@@ -17,14 +16,17 @@ export function configurarCriacao(requisitar, signal, receberVideos) {
   const gerarImagens = $("gerar-imagens");
   const gerarVideos = $("gerar-episodio-flow");
   gerarImagens.disabled = false;
+  gerarImagens.hidden = true;
   gerarVideos.disabled = false;
   $("form-criacao").onsubmit = async event => {
     event.preventDefault();
     gerar.disabled = true;
     gerarImagens.disabled = true;
+    gerarVideos.disabled = true;
+    let imagensIniciadas = false;
     status.textContent = "Gerando roteiro com o Gemini…";
     try {
-      const { projeto } = await requisitar("/api/roteiro", {ideia:$("ideia-novelinha").value, cenas:$("cenas-novelinha").valueAsNumber}, chave.value.trim(), signal);
+      const { projeto } = await requisitar("/api/roteiro", {ideia:$("ideia-novelinha").value, cenas:$("cenas-novelinha").valueAsNumber}, "", signal);
       signal.throwIfAborted();
       limpar();
       $("titulo-novelinha").textContent = projeto.titulo;
@@ -84,7 +86,7 @@ export function configurarCriacao(requisitar, signal, receberVideos) {
             if (!imagem.hidden) continue;
             signal.throwIfAborted();
             status.textContent = `Gerando imagem ${indice + 1} de ${cartoes.length}…`;
-            const blob = await requisitar("/api/cena", {ideia:cena.imagem}, chave.value.trim(), signal);
+            const blob = await requisitar("/api/cena", {ideia:cena.imagem.slice(0,2500)}, "", signal);
             signal.throwIfAborted();
             const url = URL.createObjectURL(blob);
             urls.add(url);
@@ -100,14 +102,18 @@ export function configurarCriacao(requisitar, signal, receberVideos) {
             gerar.disabled = false;
             gerarVideos.disabled = false;
             gerarImagens.disabled = cartoes.every(c => !c.imagem.hidden);
+            gerarImagens.hidden = gerarImagens.disabled;
           }
         }
       };
       $("resultado-criacao").hidden = false;
-      status.textContent = `${cartoes.length} cenas prontas para gerar as imagens.`;
+      imagensIniciadas = true;
+      await gerarImagens.onclick();
     } catch (error) {
       if (!signal.aborted) status.textContent = error.message;
-    } finally { if (!signal.aborted) gerar.disabled = gerarImagens.disabled = false; }
+    } finally {
+      if (!signal.aborted && !imagensIniciadas) gerar.disabled = gerarImagens.disabled = gerarVideos.disabled = false;
+    }
   };
 }
 
