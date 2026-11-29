@@ -96,7 +96,18 @@ function entrarNoEstudio() {
     await atualizar();
     return Boolean(conta?.acesso);
   }, async (rota, dados, chave, signal) => {
-    if (demo) throw new Error("Entre no portal online para gerar com o Gemini.");
+    if (demo) throw new Error("Entre no portal publicado para processar links ou gerar cenas.");
+    if (rota === "/api/clipes-iniciar") return autenticado(rota,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(dados),signal});
+    if (rota === "/api/clipes-estado") return autenticado(`${rota}?${new URLSearchParams(dados)}`,{signal});
+    if (rota === "/api/clipes-arquivo") {
+      const {data} = await cliente.auth.getSession();
+      if (!data.session) throw Error("Entre novamente no portal.");
+      const arquivo = await fetch(`${rota}?${new URLSearchParams(dados)}`,{headers:{Authorization:`Bearer ${data.session.access_token}`},signal});
+      if (!arquivo.ok) throw Error((await arquivo.json()).erro || "Não consegui receber o clipe.");
+      const total = Number(arquivo.headers.get("content-range")?.split("/")[1]);
+      if (arquivo.status !== 206 || !Number.isSafeInteger(total) || total < 1) throw Error("O clipe chegou em um formato inválido.");
+      return {blob:await arquivo.blob(),total};
+    }
     if (rota === "/api/descobrir") return autenticado(`${rota}?${new URLSearchParams(dados)}`, {headers:{"x-youtube-key":chave}, signal});
     if (rota === "/api/video-estado") return autenticado(`${rota}?${new URLSearchParams(dados)}`, {headers:{"x-gemini-key":chave}, signal});
     const options = {

@@ -14,7 +14,7 @@ function abrirBanco() {
 
 export function abrirBiblioteca(conta, signal) {
   const lista = $("lista-cortes");
-  const secao = $("cortes-resultados");
+  const vazio = $("biblioteca-vazia");
   const filtro = $("filtrar-clipes");
   const previa = $("previa-clipe");
   const itens = new Map();
@@ -34,6 +34,8 @@ export function abrirBiblioteca(conta, signal) {
     for (const {item,registro} of itens.values()) {
       item.hidden = filtro.value !== "todos" && registro.publicado !== (filtro.value === "publicados");
     }
+    vazio.hidden = Array.from(itens.values()).some(({item}) => !item.hidden);
+    vazio.textContent = itens.size ? "Nenhum clipe neste filtro." : "Seus clipes aparecem aqui depois do primeiro lote.";
     const atual = itens.get(previa.dataset.clipe);
     if (atual?.item.hidden) {
       previa.pause();
@@ -77,7 +79,6 @@ export function abrirBiblioteca(conta, signal) {
     item.append(titulo,acoes);
     itens.set(registro.id,{item,registro,url});
     lista.prepend(item);
-    secao.hidden = false;
     filtrar();
   }
   banco.then(data => {
@@ -89,11 +90,12 @@ export function abrirBiblioteca(conta, signal) {
     previa.pause();
     previa.removeAttribute("src");
     previa.load();
-    previa.hidden = secao.hidden = true;
+    previa.hidden = vazio.hidden = true;
     itens.forEach(({url}) => URL.revokeObjectURL(url));
     lista.replaceChildren();
     banco.then(data => data.close()).catch(() => {});
   },{once:true});
+  filtrar();
   return (blob,nome) => {
     const registro = {id:crypto.randomUUID(),conta,blob,nome,publicado:false,criado:Date.now()};
     exibir(registro);

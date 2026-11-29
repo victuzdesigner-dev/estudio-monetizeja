@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: monetizeja-clipes-piloto
+    runtime: docker
+    plan: free
+    branch: piloto-clipes-links
+    dockerfilePath: ./clip-worker/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: CLIP_WORKER_TOKEN
+        sync: false

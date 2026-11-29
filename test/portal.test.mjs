@@ -85,6 +85,59 @@ test("roteiro usa a chave do Estúdio, exige acesso e respeita a cota", async ()
   assert.deepEqual(await (await enviar(3)).json(), {projeto});
   assert.deepEqual(modelos,["gemini-3.5-flash-lite:generateContent","gemini-3.1-flash-lite:generateContent"]);
 });
+test("imagem OpenAI reserva cota própria e entrega WebP ao cartão", async () => {
+  const chave = "openai-chave-ficticia-piloto";
+  let cota = "global";
+  let chamadas = 0;
+  const app = createPortal({...env,STUDIO_OPENAI_API_KEY:chave}, async (url, opts) => {
+    if (url.includes("/auth/v1/user")) return newUser(true);
+    if (url.includes("studio_invites")) return mock([{expires_at:null}]);
+    if (url.includes("studio_orders")) return mock([]);
+    if (url.endsWith("/rpc/studio_reserve_openai_image")) {
+      assert.deepEqual(JSON.parse(opts.body),{p_account:userId});
+      return mock(cota);
+    }
+    assert.equal(url,"https://api.openai.com/v1/images/generations");
+    assert.equal(opts.headers.Authorization,`Bearer ${chave}`);
+    assert.equal(JSON.parse(opts.body).size,"720x1280");
+    chamadas++;
+    return mock({data:[{b64_json:"AQID"}]});
+  });
+  const gerar = () => app(post("/api/cena",{ideia:"Cena de uma novela"},signedUser));
+  assert.equal((await gerar()).status,429);
+  cota = "ok";
+  const resultado = await gerar();
+  assert.equal(resultado.headers.get("content-type"),"image/webp");
+  assert.deepEqual([...new Uint8Array(await resultado.arrayBuffer())],[1,2,3]);
+  assert.equal(chamadas,1);
+});
+
+test("lote por link exige acesso e encaminha o identificador verificado ao serviço", async () => {
+  const token = "segredo-dos-clipes-so-para-teste-01234";
+  const worker = "https://clipes.example.com";
+  const lote = "7".repeat(32);
+  let permitido = false;
+  const api = createPortal({...env,CLIP_WORKER_URL:worker,CLIP_WORKER_TOKEN:token}, async (url, opts) => {
+    if (url.includes("/auth/v1/user")) return newUser(true);
+    if (url.includes("studio_invites")) return mock(permitido ? [{expires_at:null}] : []);
+    if (url.includes("studio_orders")) return mock([]);
+    assert.equal(opts.headers.Authorization,"Bearer "+token);
+    assert.equal(opts.headers["X-Studio-Account"],userId);
+    if (url === worker+"/jobs") return Response.json({id:lote},{status:202});
+    assert.equal(url,`${worker}/jobs/${lote}/video-1-clipe-1.mp4`);
+    assert.equal(opts.headers.Range,"bytes=0-2999999");
+    return new Response(new Uint8Array([1,2]),{status:206,headers:{"Content-Range":"bytes 0-1/2"}});
+  });
+  const dados = {tipo:"perfil",url:"https://www.tiktok.com/@teste",direitos:true};
+  assert.equal((await api(post("/api/clipes-iniciar",dados,signedUser))).status,403);
+  permitido = true;
+  assert.equal((await api(post("/api/clipes-iniciar",{...dados,direitos:false},signedUser))).status,400);
+  assert.deepEqual(await (await api(post("/api/clipes-iniciar",dados,signedUser))).json(),{id:lote});
+  const clipe = await api(get(`/api/clipes-arquivo?id=${lote}&nome=video-1-clipe-1.mp4`,signedUser));
+  assert.equal(clipe.status,206);
+  assert.deepEqual([...new Uint8Array(await clipe.arrayBuffer())],[1,2]);
+});
+
 test("vídeo exige confirmação de custo e recupera o MP4 sem transmitir a chave ao armazenamento", async () => {
   const chave = "gemini-chave-ficticia-para-video";
   const app = createPortal(env, async (url, opts) => {

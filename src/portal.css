@@ -166,6 +166,16 @@ input{min-height:42px;padding:8px 11px;background:#110f0d;border:1px solid #6345
 #lista-cortes li { display: grid; align-content: space-between; gap: .8rem; padding: .8rem; border: 1px solid var(--studio-line); border-radius: 12px; background: #141417; min-width: 0; }
 #lista-cortes li strong { overflow-wrap: anywhere; font-size: .9rem; }
 .clipe-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .8rem; font-size: .84rem; }
+.clipes-barra { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-bottom: 1rem; }
+.clipes-barra p, #ajuda-link-clipe, #biblioteca-vazia { color: var(--studio-muted); font-size: .92rem; line-height: 1.45; }
+#form-corte { margin-bottom: 1rem; padding: clamp(.9rem,3vw,1.4rem); border: 1px solid var(--studio-line); border-radius: 16px; background: var(--studio-panel); }
+.clipes-origem, .clipes-form-acoes { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+#estudio-web .clipes-origem label { display: flex; gap: .45rem; align-items: center; border: 1px solid var(--studio-line); border-radius: 8px; padding: .55rem .75rem; cursor: pointer; }
+.clipes-origem input { accent-color: var(--orange); }
+#estudio-web .clipes-origem input { min-height: 0; width: auto; padding: 0; margin: 0; }
+.clipes-campos { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); gap: .8rem; }
+#biblioteca-vazia { margin-top: 1rem; padding: 1.35rem; border: 1px dashed var(--studio-line); border-radius: 12px; text-align: center; }
+#status-corte { margin-bottom: .85rem; }
 #lista-cortes label { display: flex; align-items: center; }
 #resultado-criacao { display: grid; gap: .9rem; }
 .novelinha-cabecalho { border-top: 1px solid var(--studio-line); padding-top: 1rem; display: grid; gap: .35rem; }

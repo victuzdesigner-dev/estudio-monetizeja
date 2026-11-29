@@ -46,6 +46,14 @@ Antes de vender a ferramenta, valide a instalação em um segundo Windows com o 
 
 ## Desenvolvimento
 
+### Piloto de clipes por link e imagens da OpenAI
+
+Os recortes por link usam um serviço separado com FFmpeg e yt-dlp. O Blueprint `render.yaml` cria o serviço de teste Docker a partir da branch `piloto-clipes-links`. Use uma única instância e defina `CLIP_WORKER_TOKEN` como um segredo aleatório de pelo menos 32 caracteres ASCII alfanuméricos, hífens ou sublinhados. Configure o mesmo segredo na Netlify e a URL HTTPS do serviço em `CLIP_WORKER_URL`. O portal autentica o cliente, verifica o acesso e passa apenas o identificador da conta ao serviço. Os arquivos ficam temporariamente no serviço e são copiados para a biblioteca do navegador.
+
+Teste links públicos de um canal YouTube e de um perfil TikTok, além de um vídeo individual. Instagram e Facebook entram por link individual de vídeo, conforme a plataforma disponibilizar os arquivos. O piloto aceita até cinco originais de até três minutos por lote e até 18 clipes. Os pedidos e arquivos temporários ficam na única instância e expiram em uma hora após o fim. Reiniciar a instância encerra os pedidos ativos. Valide o processamento no serviço hospedado antes de publicar a branch no portal principal.
+
+Para ativar imagens OpenAI, aplique `supabase/006_cota_openai.sql` e guarde `STUDIO_OPENAI_API_KEY` como segredo de Functions na Netlify. A função limita o piloto a dez solicitações de imagem por dia no total e cinco por conta no horário de Brasília. O Gemini continua responsável pelo roteiro. A OpenAI é chamada apenas pelo servidor do Estúdio.
+
 ```sh
 npm ci
 npm test

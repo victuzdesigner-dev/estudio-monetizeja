@@ -1,8 +1,6 @@
-import { gerarNoFlow } from "./flow-conector.js";
-
 const $ = id => document.getElementById(id);
 
-export function configurarCriacao(requisitar, signal, receberVideos) {
+export function configurarCriacao(requisitar, signal) {
   const status = $("status-criacao");
   const lista = $("lista-cenas");
   const urls = new Set();
@@ -14,15 +12,12 @@ export function configurarCriacao(requisitar, signal, receberVideos) {
   signal.addEventListener("abort", limpar, {once:true});
   const gerar = $("gerar-roteiro");
   const gerarImagens = $("gerar-imagens");
-  const gerarVideos = $("gerar-episodio-flow");
   gerarImagens.disabled = false;
   gerarImagens.hidden = true;
-  gerarVideos.disabled = false;
   $("form-criacao").onsubmit = async event => {
     event.preventDefault();
     gerar.disabled = true;
     gerarImagens.disabled = true;
-    gerarVideos.disabled = true;
     let imagensIniciadas = false;
     status.textContent = "Gerando roteiro com o Gemini…";
     try {
@@ -79,24 +74,8 @@ export function configurarCriacao(requisitar, signal, receberVideos) {
         lista.append(item);
         return { cena, imagem, baixar, aviso };
       });
-      gerarVideos.onclick = async () => {
-        gerar.disabled = gerarImagens.disabled = gerarVideos.disabled = true;
-        status.textContent = "Conectando ao projeto aberto no Flow…";
-        try {
-          const arquivos = await gerarNoFlow(cartoes.map(({cena}) => cena.video), texto => { status.textContent = texto; }, signal);
-          status.textContent = "Vídeos recebidos do Flow.";
-          receberVideos(arquivos);
-        } catch (erro) {
-          if (!signal.aborted) status.textContent = erro.message;
-        } finally {
-          if (!signal.aborted) {
-            gerar.disabled = gerarVideos.disabled = false;
-            gerarImagens.disabled = cartoes.every(c => !c.imagem.hidden);
-          }
-        }
-      };
       gerarImagens.onclick = async () => {
-        gerar.disabled = gerarImagens.disabled = gerarVideos.disabled = true;
+        gerar.disabled = gerarImagens.disabled = true;
         try {
           for (const [indice, {cena, imagem, baixar, aviso}] of cartoes.entries()) {
             if (!imagem.hidden) continue;
@@ -124,7 +103,6 @@ export function configurarCriacao(requisitar, signal, receberVideos) {
         } finally {
           if (!signal.aborted) {
             gerar.disabled = false;
-            gerarVideos.disabled = false;
             gerarImagens.disabled = cartoes.every(c => !c.imagem.hidden);
             gerarImagens.hidden = gerarImagens.disabled;
           }
@@ -136,7 +114,7 @@ export function configurarCriacao(requisitar, signal, receberVideos) {
     } catch (error) {
       if (!signal.aborted) status.textContent = error.message;
     } finally {
-      if (!signal.aborted && !imagensIniciadas) gerar.disabled = gerarImagens.disabled = gerarVideos.disabled = false;
+      if (!signal.aborted && !imagensIniciadas) gerar.disabled = gerarImagens.disabled = false;
     }
   };
 }

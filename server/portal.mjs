@@ -216,9 +216,9 @@ async function webhook(req, s, fetcher, mode) {
   return new Response(null,{status:200});
 }
 
-async function criarRoteiro(req, s, fetcher, user, segredo, imagem = false) {
+async function criarRoteiro(req, s, fetcher, user, segredo, imagem = false, openai = "") {
   if (!await access(user, s, fetcher)) return json({erro:"Sua conta precisa de acesso ao Estúdio."},403);
-  const chave = (segredo || "").trim();
+  const chave = (imagem && openai ? openai : segredo || "").trim();
   if (!chave) return json({erro:"A criação de cenas ainda está sendo configurada no Estúdio."},503);
   if (!/^[\x21-\x7e]{20,1024}$/.test(chave)) return json({erro:"A credencial de criação do Estúdio está inválida."},503);
   const raw = await req.text();
@@ -230,11 +230,29 @@ async function criarRoteiro(req, s, fetcher, user, segredo, imagem = false) {
   if (!ideia || ideia.length > 2500 || (!imagem && (!Number.isInteger(cenas) || cenas < 1 || cenas > 5))) {
     return json({erro:"Confira a ideia e a quantidade de cenas."},400);
   }
-  const cota = await table(s,fetcher,"rpc/studio_reserve_creation",asJSON({p_account:user.id,p_kind:imagem ? "image" : "script"}));
+  const cota = imagem && openai
+    ? await table(s,fetcher,"rpc/studio_reserve_openai_image",asJSON({p_account:user.id}))
+    : await table(s,fetcher,"rpc/studio_reserve_creation",asJSON({p_account:user.id,p_kind:imagem ? "image" : "script"}));
   if (cota === "account") return json({erro:"Você atingiu o limite diário de criação. A cota renova à meia-noite, horário de Brasília."},429);
   if (cota === "global") return json({erro:"O Estúdio atingiu o limite diário de criação. A cota renova à meia-noite, horário de Brasília."},429);
   if (cota !== "ok") return json({erro:"Não foi possível reservar uma geração. Tente mais tarde."},503);
   if (imagem) {
+    if (openai) {
+      const resposta = await fetcher("https://api.openai.com/v1/images/generations",{
+        ...asJSON({model:"gpt-image-2.6-flare",prompt:`Frame inicial de uma cena de novelinha vertical, sem texto sobreposto. ${ideia}`,
+          n:1,size:"720x1280",quality:"low",output_format:"webp"},"POST",{Authorization:`Bearer ${chave}`}),
+        signal:AbortSignal.timeout(52000),redirect:"error",
+      });
+      if (!resposta.ok) {
+        console.warn("OpenAI recusou imagem",{status:resposta.status});
+        return json({erro:resposta.status === 429 ? "A OpenAI limitou as imagens. Confira a cota e o saldo do projeto de API do Estúdio." :
+          "A OpenAI não conseguiu gerar a imagem. Confira as permissões do projeto de API do Estúdio."},resposta.status === 429 ? 429 : 422);
+      }
+      const dados = await resposta.json();
+      const imagem64 = dados.data?.[0]?.b64_json;
+      if (typeof imagem64 !== "string" || !imagem64 || imagem64.length > 6_000_000) return json({erro:"O serviço de imagem não devolveu um arquivo utilizável."},502);
+      return new Response(Buffer.from(imagem64,"base64"),{headers:{"Content-Type":"image/webp","Cache-Control":"no-store"}});
+    }
     const resposta = await fetcher("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-image:generateContent", {
       ...asJSON({contents:[{parts:[{text:ideia}]}],generationConfig:{responseModalities:["IMAGE"],imageConfig:{aspectRatio:"9:16"}}},"POST",{"x-goog-api-key":chave}),
       signal:AbortSignal.timeout(40000),
@@ -391,13 +409,56 @@ async function videoPorPrompt(req, s, fetcher, user, rota) {
   return json({id:dados.id, ...(arquivo ? {arquivo} : {})});
 }
 
+async function clipesPorLink(req, s, fetcher, user, env, route) {
+  if (!await access(user,s,fetcher)) return json({erro:"Sua conta precisa de acesso ao Estúdio."},403);
+  const origem = configuredOrigin(env.CLIP_WORKER_URL);
+  const token = env.CLIP_WORKER_TOKEN || "";
+  if (!origem || !/^[\w-]{32,200}$/.test(token)) return json({erro:"O processamento de clipes por link aguarda a conexão do servidor de vídeo."},503);
+  const headers = {Authorization:`Bearer ${token}`,"X-Studio-Account":user.id};
+  const opcoes = {headers,signal:AbortSignal.timeout(18000),redirect:"error"};
+  const query = new URL(req.url).searchParams;
+  const id = query.get("id") || "";
+  let resposta;
+  if (route === "/api/clipes-iniciar") {
+    const raw = await req.text();
+    if (raw.length > 4000) return json({erro:"O endereço é longo demais."},413);
+    let dados;
+    try { dados = JSON.parse(raw); } catch { return json({erro:"Informe um link de perfil ou vídeo."},400); }
+    if (dados?.direitos !== true) return json({erro:"Confirme que pode usar esses vídeos."},400);
+    resposta = await fetcher(origem+"/jobs",{...opcoes,...asJSON(dados,"POST",headers)});
+  } else {
+    if (!/^[a-f0-9]{32}$/.test(id)) return json({erro:"Lote inválido."},400);
+    let destino = `${origem}/jobs/${id}`;
+    if (route === "/api/clipes-arquivo") {
+      const nome = query.get("nome") || "";
+      const inicio = Number(query.get("inicio") || 0);
+      if (!/^video-[1-8]-clipe-\d{1,2}\.mp4$/.test(nome) || !Number.isSafeInteger(inicio) || inicio < 0 || inicio >= 80_000_000) return json({erro:"Clipe inválido."},400);
+      destino += `/${nome}`;
+      headers.Range = `bytes=${inicio}-${inicio+2_999_999}`;
+      resposta = await fetcher(destino,opcoes);
+      const faixa = resposta.headers.get("content-range");
+      const info = faixa?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+      if (resposta.status === 206 && info && Number(info[1]) === inicio && Number(info[2])-inicio < 3_000_000 && Number(info[3]) <= 80_000_000) {
+        return new Response(resposta.body,{status:206,headers:{"Content-Type":"video/mp4","Cache-Control":"no-store","Content-Range":faixa}});
+      }
+      if (resposta.status === 404) return json({erro:"Clipe indisponível ou expirado."},404);
+      return json({erro:"O servidor de clipes devolveu um arquivo inválido."},502);
+    }
+    resposta = await fetcher(destino,opcoes);
+  }
+  if (resposta.status === 404) return json({erro:"Lote não encontrado ou expirado."},404);
+  if (resposta.status >= 500 || !resposta.headers.get("content-type")?.includes("application/json")) return json({erro:"O servidor de clipes não respondeu corretamente."},502);
+  return json(await resposta.json(),resposta.status);
+}
+
 export function createPortal(env = process.env, fetcher = fetch) {
   return async function handle(req) {
     const route = new URL(req.url).pathname;
     const s = settings(env);
     const methods = {"/api/config":"GET","/api/conta":"GET","/api/checkout":"POST","/api/mp-webhook":"POST","/api/mp-webhook-producao":"POST","/api/roteiro":"POST","/api/cena":"POST","/api/descobrir":"GET"};
     const rotasVideo = {"/api/video-gerar":"POST","/api/video-estado":"GET","/api/video-arquivo":"GET"};
-    Object.assign(methods,rotasVideo);
+    const rotasClipes = {"/api/clipes-iniciar":"POST","/api/clipes-estado":"GET","/api/clipes-arquivo":"GET"};
+    Object.assign(methods,rotasVideo,rotasClipes);
     if (!Object.hasOwn(methods,route)) return json({erro:"Página não encontrada."},404);
     if (req.method !== methods[route]) return json({erro:"Método não permitido."},405);
     if (route === "/api/config") return json({
@@ -413,9 +474,10 @@ export function createPortal(env = process.env, fetcher = fetch) {
       if (!user) return json({erro:"Entre com uma conta de e-mail confirmado."},401);
       if (route === "/api/checkout") return await createCheckout(req,s,fetcher,user);
       if (route === "/api/roteiro") return await criarRoteiro(req,s,fetcher,user,env.STUDIO_GEMINI_API_KEY);
-      if (route === "/api/cena") return await criarRoteiro(req,s,fetcher,user,env.STUDIO_GEMINI_API_KEY,true);
+      if (route === "/api/cena") return await criarRoteiro(req,s,fetcher,user,env.STUDIO_GEMINI_API_KEY,true,env.STUDIO_OPENAI_API_KEY);
       if (route === "/api/descobrir") return await descobrir(req,env,fetcher);
       if (Object.hasOwn(rotasVideo,route)) return await videoPorPrompt(req,s,fetcher,user,route);
+      if (Object.hasOwn(rotasClipes,route)) return await clipesPorLink(req,s,fetcher,user,env,route);
       return json({ email:user.email, acesso:await access(user,s,fetcher), checkout:s.checkout, checkoutMode:s.mode });
     } catch {
       return json({erro:"Serviço indisponível no momento. Tente novamente."},502);

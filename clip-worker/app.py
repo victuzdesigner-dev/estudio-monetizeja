@@ -1,0 +1,205 @@
+import json
+import os
+import random
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from flask import Flask, abort, jsonify, request, send_file
+
+app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 8192
+base = Path(tempfile.mkdtemp(prefix='monetizeja-'))
+executor = ThreadPoolExecutor(max_workers=1)
+lock = threading.Lock()
+jobs = {}
+hosts = {'www.youtube.com', 'youtube.com', 'm.youtube.com', 'youtu.be', 'www.tiktok.com', 'tiktok.com',
+         'vm.tiktok.com', 'vt.tiktok.com', 'www.instagram.com', 'instagram.com', 'www.facebook.com',
+         'facebook.com', 'm.facebook.com', 'fb.watch'}
+profiles = re.compile(r'^/(?:@[\w.-]+(?:/(?:videos|shorts))?|(?:channel|c|user)/[\w.-]+(?:/(?:videos|shorts))?)/?$')
+uuid = re.compile(r'^[a-f0-9-]{36}$')
+
+
+def link_publico(url, perfil=False):
+    if not isinstance(url, str) or len(url) > 1200 or re.search(r'[\x00-\x20\\]', url):
+        return False
+    try:
+        u = urlsplit(url)
+        if u.scheme != 'https' or u.hostname not in hosts or u.username or u.password or u.port:
+            return False
+    except ValueError:
+        return False
+    if perfil:
+        return u.hostname in {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'tiktok.com', 'www.tiktok.com'} and bool(profiles.fullmatch(u.path))
+    if u.hostname == 'youtu.be':
+        return bool(re.fullmatch(r'/[\w-]{11}/?', u.path))
+    if u.hostname.endswith('youtube.com'):
+        return u.path == '/watch' or bool(re.fullmatch(r'/(?:shorts|live)/[\w-]{11}/?', u.path))
+    if u.hostname.endswith('instagram.com'):
+        return bool(re.match(r'^/(?:reel|p|tv)/[\w-]+', u.path))
+    if u.hostname.endswith('tiktok.com'):
+        return '/video/' in u.path or u.hostname in {'vm.tiktok.com', 'vt.tiktok.com'}
+    return u.hostname == 'fb.watch' or bool(re.search(r'/(?:watch|share|reel|videos|video\.php)(?:/|$)', u.path))
+
+
+def executar(args, prazo):
+    env = {k: v for k, v in os.environ.items() if k in {'PATH', 'HOME', 'TEMP', 'TMP', 'SYSTEMROOT', 'WINDIR', 'LANG'}}
+    return subprocess.run(args, check=True, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=prazo, env=env)
+
+
+def ytdlp(opcoes, url, segundos):
+    return executar([sys.executable, str(Path(__file__).with_name('extrair.py')), '--ignore-config', '--no-plugin-dirs',
+                     '--use-extractors', 'youtube.*,tiktok.*,instagram.*,facebook.*', '--js-runtimes', 'node',
+                     '--no-remote-components', '--socket-timeout', '12', '--retries', '1', '--no-warnings',
+                     *opcoes, '--', url], segundos).stdout
+
+
+def listar(url, quantidade, maximo):
+    meta = json.loads(ytdlp(['--flat-playlist', '--playlist-end', '36', '--skip-download', '-J'], url, 75))
+    selecionaveis = []
+    vistos = set()
+    for item in meta.get('entries') or []:
+        if not item:
+            continue
+        link = item.get('webpage_url') or item.get('url') or ''
+        if re.fullmatch(r'[\w-]{11}', link) and 'youtube' in (meta.get('extractor') or '').lower():
+            link = f'https://www.youtube.com/watch?v={link}'
+        if link_publico(link) and link not in vistos and (item.get('duration') or 0) <= maximo:
+            selecionaveis.append(link)
+            vistos.add(link)
+    # Sample additional candidates so one unavailable video doesn't stop a profile batch.
+    return random.sample(selecionaveis, min(len(selecionaveis), quantidade + 3))
+
+
+def duracao(arquivo):
+    return float(executar(['ffprobe', '-v', 'error', '-protocol_whitelist', 'file,pipe',
+                           '-show_entries', 'format=duration', '-of', 'csv=p=0', str(arquivo)], 15).stdout)
+
+
+def renderizar(origem, destino, inicio, fim):
+    executar(['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe',
+              '-ss', str(inicio), '-i', str(origem), '-t', str(fim - inicio), '-map', '0:v:0', '-map', '0:a?',
+              '-vf', "scale='min(720,iw)':-2", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25',
+              '-maxrate', '2100k', '-bufsize', '4200k', '-threads', '2', '-c:a', 'aac', '-b:a', '96k',
+              '-movflags', '+faststart', str(destino)], 100)
+
+
+def processar(job, url, perfil, quantidade, segundos, maximo):
+    pasta = base / job['id']
+    job['estado'] = 'processando'
+    try:
+        pasta.mkdir()
+        links = listar(url, quantidade, maximo) if perfil else [url]
+        aceitos = 0
+        for indice, link in enumerate(links):
+            if aceitos >= quantidade or len(job['arquivos']) >= 18:
+                break
+            prefixo = pasta / f'fonte-{indice}'
+            try:
+                meta = json.loads(ytdlp(['--no-playlist', '--skip-download', '-J'], link, 40))
+                if meta.get('is_live') or not 0 < (meta.get('duration') or 0) <= maximo:
+                    continue
+                ytdlp(['--no-playlist', '--no-part', '--max-filesize', '100M', '--downloader', 'native',
+                       '-f', 'b[height<=720][protocol=https]/bv[height<=720][protocol=https]+ba[protocol=https]/b[protocol=https]',
+                       '--merge-output-format', 'mp4', '-o', f'{prefixo}.%(ext)s'], link, 90)
+                origem = next(f for f in pasta.glob(f'{prefixo.name}.*') if f.is_file())
+                total = duracao(origem)
+                if not 0 < total <= maximo + 1:
+                    continue
+                intervalos = [(0, total)] if not segundos else [(i, min(i+segundos,total)) for i in range(0, int(total+0.999), segundos)]
+                for parte, (inicio, fim) in enumerate(intervalos, 1):
+                    if fim <= inicio or len(job['arquivos']) >= 18:
+                        break
+                    nome = f'video-{indice+1}-clipe-{parte}.mp4'
+                    destino = pasta / nome
+                    renderizar(origem, destino, inicio, fim)
+                    job['arquivos'].append({'nome': nome, 'titulo': str(meta.get('title') or 'Vídeo')[:150], 'origem': link})
+                aceitos += 1
+            except (OSError, ValueError, StopIteration, subprocess.SubprocessError):
+                continue
+            finally:
+                for entrada in pasta.glob(f'{prefixo.name}.*'):
+                    entrada.unlink(missing_ok=True)
+        if not job['arquivos']:
+            raise ValueError('Sem clipes')
+        job['estado'] = 'pronto'
+    except (ValueError, OSError, subprocess.SubprocessError):
+        job['estado'] = 'erro'
+        job['erro'] = 'Nenhum vídeo público disponível dentro do limite de duração. Confira o link e se a plataforma permite importar a mídia.'
+    finally:
+        job['finalizado'] = time.time()
+
+
+@app.before_request
+def autorizar():
+    if request.path == '/health':
+        return
+    chave = os.environ.get('CLIP_WORKER_TOKEN', '')
+    recebido = request.headers.get('Authorization', '')
+    if len(chave) < 32 or not secrets.compare_digest(recebido, 'Bearer ' + chave):
+        abort(401)
+    if not uuid.fullmatch(request.headers.get('X-Studio-Account', '')):
+        abort(403)
+
+
+@app.get('/health')
+def health():
+    return {'ok': True}
+
+
+@app.post('/jobs')
+def iniciar():
+    dados = request.get_json(silent=True)
+    if not isinstance(dados, dict):
+        return {'erro': 'Pedido inválido.'}, 400
+    perfil = dados.get('tipo') == 'perfil'
+    url = dados.get('url')
+    quantidade = dados.get('quantidade', 3) if perfil else 1
+    segundos = dados.get('segundos')
+    maximo = dados.get('maximo')
+    if (dados.get('tipo') not in {'perfil', 'video'} or not link_publico(url, perfil) or type(quantidade) is not int
+            or not 1 <= quantidade <= 5 or type(segundos) is not int or segundos != 0 and not 10 <= segundos <= 60
+            or type(maximo) is not int or not 10 <= maximo <= 180):
+        return {'erro': 'Use um perfil público do YouTube ou TikTok, ou um link direto de vídeo compatível. Confira os limites de duração.'}, 400
+    conta = request.headers['X-Studio-Account']
+    with lock:
+        for id_job, anterior in list(jobs.items()):
+            if time.time() - anterior.get('finalizado', time.time()) > 3600:
+                jobs.pop(id_job)
+                shutil.rmtree(base / id_job, ignore_errors=True)
+        ativos = [j for j in jobs.values() if j['estado'] in {'fila', 'processando'}]
+        if any(j['conta'] == conta for j in ativos) or len(ativos) >= 6 or len(jobs) >= 12:
+            return {'erro': 'A fila de clipes está ocupada. Aguarde o lote atual terminar.'}, 429
+        job = {'id': secrets.token_hex(16), 'conta': conta, 'estado': 'fila', 'arquivos': []}
+        jobs[job['id']] = job
+        executor.submit(processar, job, url, perfil, quantidade, segundos, maximo)
+    return {'id': job['id']}, 202
+
+
+def consultar(id_job):
+    job = jobs.get(id_job)
+    if not job or job['conta'] != request.headers['X-Studio-Account'] or time.time() - job.get('finalizado', time.time()) > 3600:
+        abort(404)
+    return job
+
+
+@app.get('/jobs/<id_job>')
+def situacao(id_job):
+    job = consultar(id_job)
+    return jsonify(estado=job['estado'], arquivos=job['arquivos'] if job['estado'] == 'pronto' else [], erro=job.get('erro'))
+
+
+@app.get('/jobs/<id_job>/<nome>')
+def baixar(id_job, nome):
+    job = consultar(id_job)
+    if job['estado'] != 'pronto' or not any(a['nome'] == nome for a in job['arquivos']):
+        abort(404)
+    return send_file(base / id_job / nome, mimetype='video/mp4', max_age=0)

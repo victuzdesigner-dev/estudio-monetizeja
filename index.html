@@ -57,8 +57,8 @@
         <article class="feature">
           <div class="feature-copy">
             <h3>Cortes grátis e ilimitados</h3>
-            <p>Selecione seus arquivos, ajuste a duração dos clipes e organize os resultados para publicar manualmente.</p>
-            <ul class="checks"><li>Prévia e seleção de trechos</li><li>Cortes em lote ou vídeos inteiros</li><li>Download e marcação de clipes publicados</li></ul>
+            <p>Cole um link de perfil ou vídeo, escolha a duração e receba os clipes na biblioteca.</p>
+            <ul class="checks"><li>Cortes automáticos por perfil ou link</li><li>Cortes em lote ou vídeos inteiros</li><li>Download e marcação de clipes publicados</li></ul>
           </div>
           <div class="feature-art clip-art">
             <div class="feature-panel clip-panel">
@@ -138,7 +138,6 @@
       <nav class="estudio-abas" aria-label="Ferramentas do Estúdio">
       <button type="button" id="aba-cortes" aria-pressed="true">Clipes</button>
       <button type="button" id="aba-criacao" aria-pressed="false">Criar novelinha</button>
-      <button type="button" id="aba-prompts" aria-pressed="false">Gerar por prompts</button>
       <button type="button" id="aba-descobrir" aria-pressed="false">Descobrir</button>
       <button type="button" id="aba-montagem" aria-pressed="false">Montar episódio</button>
       </nav>
@@ -146,37 +145,35 @@
     </aside>
     <div class="estudio-conteudo">
     <header class="estudio-cabecalho"><h1 id="titulo-estudio" tabindex="-1">Clipes</h1></header>
-    <form id="form-corte">
-      <div class="cortes-layout">
-        <section class="cortes-midia" aria-labelledby="titulo-previa">
-          <div class="cortes-midia-cabecalho"><h3 id="titulo-previa">Vídeos de origem</h3><span id="quantidade-videos" hidden></span></div>
-          <div class="cortes-palco" id="palco-cortes">
-            <video id="previa-corte" controls playsinline preload="metadata" hidden></video>
-            <p id="previa-vazia">Selecione um vídeo para ver a prévia</p>
-          </div>
-          <label class="cortes-arquivo"><span>Selecionar vídeos</span><input id="arquivo-corte" type="file" accept="video/*" multiple required></label>
-          <p class="cortes-ajuda">Até 15 arquivos por lote. O processamento acontece neste dispositivo.</p>
-        </section>
-        <section class="cortes-controles" aria-labelledby="titulo-config-corte">
-          <h3 id="titulo-config-corte">Configurar corte</h3>
-          <label>Modo <select id="modo-corte"><option value="trecho">Selecionar trecho</option><option value="lote">Dividir por duração</option><option value="inteiro">Vídeo inteiro</option></select></label>
-          <div class="intervalo-corte">
-            <label>Início (s) <input id="inicio-corte" type="number" min="0" value="0" step="any" required></label>
-            <label>Fim (s) <input id="fim-corte" type="number" min="0" step="any" required></label>
-          </div>
-          <label id="campo-duracao" hidden>Duração por corte (s) <input id="duracao-corte" type="number" min="1" value="30" step="any"></label>
-          <label id="campo-maximo" hidden>Duração máxima do original (s) <input id="maximo-original" type="number" min="1" step="any" placeholder="Opcional"></label>
-          <label id="campo-texto-corte">Texto de abertura <input id="texto-corte" type="text" maxlength="56" placeholder="Opcional"></label>
-          <button class="estudio-primario" type="submit" id="gerar-corte">Gerar corte</button>
-          <p id="status-corte" role="status"></p>
-        </section>
+    <div id="painel-clipes">
+      <div class="clipes-barra">
+        <p>Cole um link, gere os clipes e baixe para postar.</p>
+        <button class="estudio-primario" type="button" id="novo-lote">Novo lote</button>
       </div>
-      <section class="cortes-resultados" id="cortes-resultados" hidden aria-labelledby="titulo-resultados-corte">
+      <form id="form-corte" hidden>
+        <div class="clipes-origem" aria-label="Origem dos vídeos">
+          <label><input type="radio" name="origem-clipe" value="perfil" checked> Perfil ou canal</label>
+          <label><input type="radio" name="origem-clipe" value="video"> Vídeo individual</label>
+        </div>
+        <label><span id="rotulo-link-clipe">Link do perfil</span><input id="link-clipe" type="url" required maxlength="1200" placeholder="https://www.tiktok.com/@perfil"></label>
+        <p id="ajuda-link-clipe">Use um perfil público do TikTok ou um canal do YouTube. O Estúdio sorteia os vídeos recentes.</p>
+        <div class="clipes-campos">
+          <label id="campo-quantidade">Vídeos por lote <input id="quantidade-clipes" type="number" min="1" max="5" value="3" required></label>
+          <label>Modo <select id="modo-corte"><option value="lote">Cortar por duração</option><option value="inteiro">Vídeo inteiro</option></select></label>
+          <label id="campo-duracao">Duração do clipe (s) <input id="duracao-corte" type="number" min="10" max="60" value="30" required></label>
+          <label>Duração máxima do original (s) <input id="maximo-original" type="number" min="10" max="180" value="180" required></label>
+        </div>
+        <label class="aceite-video"><input id="direitos-clipes" type="checkbox" required> Tenho direito de usar esses vídeos.</label>
+        <div class="clipes-form-acoes"><button class="estudio-primario" type="submit" id="gerar-corte">Gerar clipes</button><button type="button" id="fechar-lote">Fechar</button></div>
+      </form>
+      <p id="status-corte" role="status"></p>
+      <section class="cortes-resultados" id="cortes-resultados" aria-labelledby="titulo-resultados-corte">
         <div class="cortes-midia-cabecalho"><h3 id="titulo-resultados-corte">Biblioteca de clipes</h3><select aria-label="Filtrar clipes por publicação" id="filtrar-clipes"><option value="todos">Todos</option><option value="pendentes">A publicar</option><option value="publicados">Publicados</option></select></div>
         <video id="previa-clipe" controls preload="metadata" playsinline hidden></video>
+        <p id="biblioteca-vazia">Seus clipes aparecem aqui depois do primeiro lote.</p>
         <ul id="lista-cortes" aria-label="Vídeos para publicar"></ul>
       </section>
-    </form>
+    </div>
     <form id="form-criacao" hidden>
       <label>Ideia para a novelinha <textarea id="ideia-novelinha" required maxlength="2500" rows="3" placeholder="Descreva os personagens, o gênero e o que acontece"></textarea></label>
       <label>Quantidade de cenas <input id="cenas-novelinha" type="number" min="1" max="5" value="5" required></label>
@@ -186,23 +183,9 @@
       <div id="resultado-criacao" hidden>
         <div class="novelinha-cabecalho"><h3 id="titulo-novelinha"></h3><p id="sinopse-novelinha"></p></div>
         <button type="button" id="gerar-imagens" hidden>Continuar imagens</button>
-        <details><summary>Configurar o conector do Flow · piloto</summary>
-          <p>Instale o conector no Chrome, recarregue este portal e abra um projeto do Flow com sua conta Google. Selecione o modo Vídeo e uma saída por cena. Deixe o campo de prompt vazio.</p>
-          <a href="/conector-flow.zip" download>Baixar conector do Chrome</a>
-          <p>Extraia o ZIP. Em <code>chrome://extensions</code>, ative o modo desenvolvedor e use <strong>Carregar sem compactação</strong> para abrir a pasta extraída.</p>
-          <button type="button" id="gerar-episodio-flow">Gerar vídeos com meus créditos do Flow</button>
-        </details>
         <ol id="lista-cenas"></ol>
         <label>Legenda da postagem <textarea id="legenda-novelinha" rows="3"></textarea></label>
       </div>
-    </form>
-    <form id="form-prompts" hidden>
-      <label>Prompts das cenas <textarea id="prompts-episodio" required rows="8" maxlength="12600" placeholder="Cole um prompt por bloco, deixando uma linha em branco entre as cenas"></textarea></label>
-      <label>Chave Gemini com faturamento ativo <input id="chave-video" type="password" autocomplete="off" required maxlength="200"></label>
-      <p>Até 5 cenas verticais de 8 segundos em 360p. Estimativa do Google de US$ 0,18 por cena, mais o custo do prompt.</p>
-      <label class="aceite-video"><input id="aceite-video" type="checkbox" required> Autorizo a geração paga na minha conta Gemini.</label>
-      <button type="submit" id="gerar-prompts">Gerar e montar episódio</button>
-      <p id="status-prompts" role="status"></p>
     </form>
     <form id="form-descobrir" hidden>
       <label>Nicho <input id="nicho-estudio" maxlength="80" list="nichos-estudio" placeholder="Escolha ou digite um nicho"></label>

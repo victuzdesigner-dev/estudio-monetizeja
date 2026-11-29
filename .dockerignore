@@ -1,0 +1,6 @@
+**
+!clip-worker/
+!clip-worker/Dockerfile
+!clip-worker/requirements.txt
+!clip-worker/app.py
+!clip-worker/extrair.py
