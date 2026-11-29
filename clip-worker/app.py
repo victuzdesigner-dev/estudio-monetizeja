@@ -92,9 +92,27 @@ def renderizar(origem, destino, inicio, fim):
               '-movflags', '+faststart', str(destino)], 100)
 
 
+def diagnosticar(falha, etapa):
+    saida = str(getattr(falha, 'stderr', '') or '').lower()
+    if 'not a bot' in saida or 'sign in' in saida or 'login required' in saida or 'requires authentication' in saida:
+        return 'login', 'A plataforma exigiu login ou verificação para abrir o vídeo neste servidor.'
+    if 'http error 403' in saida or 'http error 429' in saida or 'access denied' in saida:
+        return 'bloqueio', 'A plataforma recusou a conexão do servidor de clipes.'
+    if 'no such option' in saida or 'unrecognized arguments' in saida or 'no module named' in saida:
+        return 'configuracao', 'O serviço de clipes precisa de um ajuste na configuração do importador.'
+    if 'javascript runtime' in saida or 'challenge solving' in saida or 'requested format is not available' in saida:
+        return 'formato', 'O importador não encontrou um formato de vídeo compatível para este link.'
+    if isinstance(falha, subprocess.TimeoutExpired):
+        return 'tempo', 'O servidor excedeu o tempo limite ao processar o vídeo.'
+    if etapa == 'recorte':
+        return 'recorte', 'O vídeo chegou ao servidor, mas não pôde ser recortado.'
+    return 'indisponivel', 'O importador não conseguiu acessar o vídeo público.'
+
+
 def processar(job, url, perfil, quantidade, segundos, maximo):
     pasta = base / job['id']
     job['estado'] = 'processando'
+    erros = []
     try:
         pasta.mkdir()
         links = listar(url, quantidade, maximo) if perfil else [url]
@@ -103,17 +121,22 @@ def processar(job, url, perfil, quantidade, segundos, maximo):
             if aceitos >= quantidade or len(job['arquivos']) >= 18:
                 break
             prefixo = pasta / f'fonte-{indice}'
+            etapa = 'leitura'
             try:
                 meta = json.loads(ytdlp(['--no-playlist', '--skip-download', '-J'], link, 40))
                 if meta.get('is_live') or not 0 < (meta.get('duration') or 0) <= maximo:
+                    erros.append(('duracao', f'Use um vídeo gravado de até {maximo} segundos.'))
                     continue
+                etapa = 'download'
                 ytdlp(['--no-playlist', '--no-part', '--max-filesize', '100M', '--downloader', 'native',
                        '-f', 'b[height<=720][protocol=https]/bv[height<=720][protocol=https]+ba[protocol=https]/b[protocol=https]',
                        '--merge-output-format', 'mp4', '-o', f'{prefixo}.%(ext)s'], link, 90)
                 origem = next(f for f in pasta.glob(f'{prefixo.name}.*') if f.is_file())
                 total = duracao(origem)
                 if not 0 < total <= maximo + 1:
+                    erros.append(('duracao', f'Use um vídeo gravado de até {maximo} segundos.'))
                     continue
+                etapa = 'recorte'
                 intervalos = [(0, total)] if not segundos else [(i, min(i+segundos,total)) for i in range(0, int(total+0.999), segundos)]
                 for parte, (inicio, fim) in enumerate(intervalos, 1):
                     if fim <= inicio or len(job['arquivos']) >= 18:
@@ -123,7 +146,10 @@ def processar(job, url, perfil, quantidade, segundos, maximo):
                     renderizar(origem, destino, inicio, fim)
                     job['arquivos'].append({'nome': nome, 'titulo': str(meta.get('title') or 'Vídeo')[:150], 'origem': link})
                 aceitos += 1
-            except (OSError, ValueError, StopIteration, subprocess.SubprocessError):
+            except (OSError, ValueError, StopIteration, subprocess.SubprocessError) as falha:
+                codigo, mensagem = diagnosticar(falha, etapa)
+                erros.append((codigo, mensagem))
+                app.logger.warning('Lote %s: etapa=%s motivo=%s', job['id'], etapa, codigo)
                 continue
             finally:
                 for entrada in pasta.glob(f'{prefixo.name}.*'):
@@ -131,9 +157,15 @@ def processar(job, url, perfil, quantidade, segundos, maximo):
         if not job['arquivos']:
             raise ValueError('Sem clipes')
         job['estado'] = 'pronto'
-    except (ValueError, OSError, subprocess.SubprocessError):
+    except (ValueError, OSError, subprocess.SubprocessError) as falha:
         job['estado'] = 'erro'
-        job['erro'] = 'Nenhum vídeo público disponível dentro do limite de duração. Confira o link e se a plataforma permite importar a mídia.'
+        if erros:
+            job['erro'] = next((msg for codigo, msg in erros if codigo != 'duracao'), erros[0][1])
+        elif isinstance(falha, subprocess.SubprocessError):
+            codigo, job['erro'] = diagnosticar(falha, 'perfil')
+            app.logger.warning('Lote %s: etapa=perfil motivo=%s', job['id'], codigo)
+        else:
+            job['erro'] = 'Nenhum vídeo público disponível dentro do limite de duração. Confira o perfil e o limite escolhido.'
     finally:
         job['finalizado'] = time.time()
 
