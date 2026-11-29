@@ -19,6 +19,7 @@ let tarefa;
 function limparResultados() {
   resultados.splice(0).forEach(url => URL.revokeObjectURL(url));
   lista.replaceChildren();
+  $("cortes-resultados").hidden = true;
 }
 
 function adicionarResultado(blob, nome) {
@@ -35,6 +36,7 @@ function adicionarResultado(blob, nome) {
   link.textContent = `Baixar ${nome}`;
   item.append(link, label);
   lista.append(item);
+  $("cortes-resultados").hidden = false;
 }
 
 async function gravar(video, tipo, ate, signal, texto) {
@@ -144,6 +146,8 @@ export function abrirEstudio(voltar, verificarAcesso, requisitar) {
     previa.removeAttribute("src");
     previa.load();
     previa.hidden = true;
+    $("previa-vazia").hidden = false;
+    $("quantidade-videos").hidden = true;
     if (fonte) URL.revokeObjectURL(fonte);
     fonte = undefined;
     limparResultados();
@@ -166,6 +170,10 @@ export function abrirEstudio(voltar, verificarAcesso, requisitar) {
     if (fonte) URL.revokeObjectURL(fonte);
     status.textContent = "";
     fonte = undefined;
+    const total = arquivo.files.length;
+    $("previa-vazia").hidden = total > 0;
+    $("quantidade-videos").hidden = total === 0;
+    $("quantidade-videos").textContent = total === 1 ? "1 arquivo" : `${total} arquivos`;
     if (!arquivo.files.length) {
       previa.removeAttribute("src");
       previa.load();

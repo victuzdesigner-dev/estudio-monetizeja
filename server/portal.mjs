@@ -287,6 +287,7 @@ async function criarRoteiro(req, s, fetcher, user, segredo, imagem = false) {
 }
 
 function falhaCriacao(status, etapa) {
+  if (status === 429 && etapa === "imagem") return json({erro:"O Google limitou a geração de imagens. O roteiro e os prompts já estão disponíveis. Confira a cota e o faturamento do projeto no Google AI Studio."},429);
   if (status === 429) return json({erro:`O Gemini atingiu a cota de ${etapa} do Estúdio.`},429);
   if (status === 402) return json({erro:`O Google exige faturamento ativo para gerar ${etapa}.`},422);
   if (status === 401 || status === 403) return json({erro:`O Google recusou o acesso do Estúdio à geração de ${etapa}. Confira a chave e as permissões do projeto.`},422);

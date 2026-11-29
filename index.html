@@ -134,8 +134,8 @@
     </div>
   </dialog>
   <dialog id="estudio-web" aria-labelledby="titulo-estudio">
-    <header><h2 id="titulo-estudio">Estúdio de Cortes</h2><button type="button" id="fechar-estudio">Voltar à conta</button></header>
-    <nav class="intervalo-corte" aria-label="Ferramentas do Estúdio">
+    <header class="estudio-cabecalho"><h2 id="titulo-estudio">Estúdio MonetizeJá</h2><button type="button" id="fechar-estudio">Voltar à conta</button></header>
+    <nav class="estudio-abas" aria-label="Ferramentas do Estúdio">
       <button type="button" id="aba-cortes" aria-pressed="true">Cortes</button>
       <button type="button" id="aba-criacao" aria-pressed="false">Criar novelinha</button>
       <button type="button" id="aba-prompts" aria-pressed="false">Gerar por prompts</button>
@@ -143,28 +143,43 @@
       <button type="button" id="aba-montagem" aria-pressed="false">Montar episódio</button>
     </nav>
     <form id="form-corte">
-      <label>Vídeos do seu dispositivo <input id="arquivo-corte" type="file" accept="video/*" multiple required></label>
-      <video id="previa-corte" controls playsinline preload="metadata" hidden></video>
-      <label>Modo <select id="modo-corte"><option value="trecho">Selecionar trecho</option><option value="lote">Dividir por duração</option><option value="inteiro">Vídeo inteiro</option></select></label>
-      <label id="campo-duracao" hidden>Duração por corte em segundos <input id="duracao-corte" type="number" min="1" value="30" step="any"></label>
-      <label id="campo-maximo" hidden>Duração máxima de cada original, em segundos <input id="maximo-original" type="number" min="1" step="any" placeholder="Opcional"></label>
-      <label id="campo-texto-corte">Texto de abertura opcional <input id="texto-corte" type="text" maxlength="56" placeholder="Aparece nos primeiros 3 segundos"></label>
-      <div class="intervalo-corte">
-        <label>Início em segundos <input id="inicio-corte" type="number" min="0" value="0" step="any" required></label>
-        <label>Fim em segundos <input id="fim-corte" type="number" min="0" step="any" required></label>
+      <div class="cortes-layout">
+        <section class="cortes-midia" aria-labelledby="titulo-previa">
+          <div class="cortes-midia-cabecalho"><h3 id="titulo-previa">Vídeos de origem</h3><span id="quantidade-videos" hidden></span></div>
+          <div class="cortes-palco" id="palco-cortes">
+            <video id="previa-corte" controls playsinline preload="metadata" hidden></video>
+            <p id="previa-vazia">Selecione um vídeo para ver a prévia</p>
+          </div>
+          <label class="cortes-arquivo"><span>Selecionar vídeos</span><input id="arquivo-corte" type="file" accept="video/*" multiple required></label>
+          <p class="cortes-ajuda">Até 15 arquivos por lote. O processamento acontece neste dispositivo.</p>
+        </section>
+        <section class="cortes-controles" aria-labelledby="titulo-config-corte">
+          <h3 id="titulo-config-corte">Configurar corte</h3>
+          <label>Modo <select id="modo-corte"><option value="trecho">Selecionar trecho</option><option value="lote">Dividir por duração</option><option value="inteiro">Vídeo inteiro</option></select></label>
+          <div class="intervalo-corte">
+            <label>Início (s) <input id="inicio-corte" type="number" min="0" value="0" step="any" required></label>
+            <label>Fim (s) <input id="fim-corte" type="number" min="0" step="any" required></label>
+          </div>
+          <label id="campo-duracao" hidden>Duração por corte (s) <input id="duracao-corte" type="number" min="1" value="30" step="any"></label>
+          <label id="campo-maximo" hidden>Duração máxima do original (s) <input id="maximo-original" type="number" min="1" step="any" placeholder="Opcional"></label>
+          <label id="campo-texto-corte">Texto de abertura <input id="texto-corte" type="text" maxlength="56" placeholder="Opcional"></label>
+          <button class="estudio-primario" type="submit" id="gerar-corte">Gerar corte</button>
+          <p id="status-corte" role="status"></p>
+        </section>
       </div>
-      <button type="submit" id="gerar-corte">Gerar corte</button>
-      <p id="status-corte" role="status"></p>
-      <ul id="lista-cortes" aria-label="Vídeos para publicar"></ul>
+      <section class="cortes-resultados" id="cortes-resultados" hidden aria-labelledby="titulo-resultados-corte">
+        <h3 id="titulo-resultados-corte">Prontos para publicar</h3>
+        <ul id="lista-cortes" aria-label="Vídeos para publicar"></ul>
+      </section>
     </form>
     <form id="form-criacao" hidden>
       <label>Ideia para a novelinha <textarea id="ideia-novelinha" required maxlength="2500" rows="3" placeholder="Descreva os personagens, o gênero e o que acontece"></textarea></label>
       <label>Quantidade de cenas <input id="cenas-novelinha" type="number" min="1" max="5" value="5" required></label>
       <p>Até cinco imagens por dia. Gere as cenas aqui e use as imagens e os prompts no seu Google Flow.</p>
-      <button type="submit" id="gerar-roteiro">Gerar roteiro e imagens</button>
+      <button class="estudio-primario" type="submit" id="gerar-roteiro">Gerar roteiro e imagens</button>
       <p id="status-criacao" role="status"></p>
       <div id="resultado-criacao" hidden>
-        <h3 id="titulo-novelinha"></h3><p id="sinopse-novelinha"></p>
+        <div class="novelinha-cabecalho"><h3 id="titulo-novelinha"></h3><p id="sinopse-novelinha"></p></div>
         <button type="button" id="gerar-imagens" hidden>Continuar imagens</button>
         <details><summary>Configurar o conector do Flow · piloto</summary>
           <p>Instale o conector no Chrome, recarregue este portal e abra um projeto do Flow com sua conta Google. Selecione o modo Vídeo e uma saída por cena. Deixe o campo de prompt vazio.</p>

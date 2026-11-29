@@ -37,10 +37,23 @@ export function configurarCriacao(requisitar, signal, receberVideos) {
         const titulo = document.createElement("h4");
         const falas = document.createElement("p");
         const imagem = document.createElement("img");
+        const quadro = document.createElement("div");
+        const aviso = document.createElement("span");
+        const corpo = document.createElement("div");
+        const acoes = document.createElement("div");
+        const numero = document.createElement("span");
         const baixar = document.createElement("a");
         const prompt = document.createElement("textarea");
         const copiar = document.createElement("button");
         const flow = document.createElement("a");
+        item.className = "cena-cartao";
+        quadro.className = "cena-quadro";
+        corpo.className = "cena-corpo";
+        acoes.className = "cena-acoes";
+        numero.className = "cena-numero";
+        numero.textContent = `Cena ${index + 1}`;
+        aviso.className = "cena-espera";
+        aviso.textContent = "Aguardando imagem";
         titulo.textContent = cena.titulo;
         falas.textContent = cena.falas;
         imagem.alt = `Imagem da cena ${index + 1}`;
@@ -59,9 +72,12 @@ export function configurarCriacao(requisitar, signal, receberVideos) {
         flow.target = "_blank";
         flow.rel = "noopener noreferrer";
         flow.textContent = "Abrir Google Flow";
-        item.append(titulo, falas, imagem, baixar, prompt, copiar, flow);
+        quadro.append(imagem, aviso, numero);
+        acoes.append(copiar, baixar, flow);
+        corpo.append(titulo, falas, prompt, acoes);
+        item.append(quadro, corpo);
         lista.append(item);
-        return { cena, imagem, baixar };
+        return { cena, imagem, baixar, aviso };
       });
       gerarVideos.onclick = async () => {
         gerar.disabled = gerarImagens.disabled = gerarVideos.disabled = true;
@@ -82,17 +98,25 @@ export function configurarCriacao(requisitar, signal, receberVideos) {
       gerarImagens.onclick = async () => {
         gerar.disabled = gerarImagens.disabled = gerarVideos.disabled = true;
         try {
-          for (const [indice, {cena, imagem, baixar}] of cartoes.entries()) {
+          for (const [indice, {cena, imagem, baixar, aviso}] of cartoes.entries()) {
             if (!imagem.hidden) continue;
             signal.throwIfAborted();
             status.textContent = `Gerando imagem ${indice + 1} de ${cartoes.length}…`;
-            const blob = await requisitar("/api/cena", {ideia:cena.imagem.slice(0,2500)}, "", signal);
+            aviso.textContent = "Gerando imagem…";
+            let blob;
+            try {
+              blob = await requisitar("/api/cena", {ideia:cena.imagem.slice(0,2500)}, "", signal);
+            } catch (erro) {
+              aviso.textContent = "Imagem indisponível";
+              throw erro;
+            }
             signal.throwIfAborted();
             const url = URL.createObjectURL(blob);
             urls.add(url);
             imagem.src = baixar.href = url;
             baixar.download = `cena-${indice + 1}.${blob.type.split("/")[1]}`;
             imagem.hidden = baixar.hidden = false;
+            aviso.hidden = true;
           }
           status.textContent = "Imagens prontas para usar no Flow.";
         } catch (error) {
