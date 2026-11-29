@@ -139,12 +139,14 @@
       <button type="button" id="aba-cortes" aria-pressed="true">Cortes</button>
       <button type="button" id="aba-criacao" aria-pressed="false">Criar novelinha</button>
       <button type="button" id="aba-descobrir" aria-pressed="false">Descobrir</button>
+      <button type="button" id="aba-montagem" aria-pressed="false">Montar episódio</button>
     </nav>
     <form id="form-corte">
-      <label>Vídeo do seu dispositivo <input id="arquivo-corte" type="file" accept="video/*" required></label>
+      <label>Vídeos do seu dispositivo <input id="arquivo-corte" type="file" accept="video/*" multiple required></label>
       <video id="previa-corte" controls playsinline preload="metadata" hidden></video>
       <label>Modo <select id="modo-corte"><option value="trecho">Selecionar trecho</option><option value="lote">Dividir por duração</option><option value="inteiro">Vídeo inteiro</option></select></label>
       <label id="campo-duracao" hidden>Duração por corte em segundos <input id="duracao-corte" type="number" min="1" value="30" step="any"></label>
+      <label id="campo-maximo" hidden>Duração máxima de cada original, em segundos <input id="maximo-original" type="number" min="1" step="any" placeholder="Opcional"></label>
       <label id="campo-texto-corte">Texto de abertura opcional <input id="texto-corte" type="text" maxlength="56" placeholder="Aparece nos primeiros 3 segundos"></label>
       <div class="intervalo-corte">
         <label>Início em segundos <input id="inicio-corte" type="number" min="0" value="0" step="any" required></label>
@@ -162,16 +164,25 @@
       <button type="submit" id="gerar-roteiro">Gerar roteiro e prompts</button>
       <p id="status-criacao" role="status"></p>
       <div id="resultado-criacao" hidden>
-        <label>Roteiro e prompts para o Flow <textarea id="roteiro-novelinha" rows="9"></textarea></label>
-        <button type="button" id="copiar-roteiro">Copiar roteiro e prompts</button>
-        <a href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener noreferrer">Abrir Google Flow para gerar as cenas</a>
+        <h3 id="titulo-novelinha"></h3><p id="sinopse-novelinha"></p>
+        <button type="button" id="gerar-imagens">Gerar imagens das cenas</button>
+        <ol id="lista-cenas"></ol>
+        <label>Legenda da postagem <textarea id="legenda-novelinha" rows="3"></textarea></label>
       </div>
     </form>
     <form id="form-descobrir" hidden>
-      <label>Nicho <input id="nicho-estudio" required maxlength="80" list="nichos-estudio" placeholder="Escolha ou digite um nicho"></label>
+      <label>Nicho <input id="nicho-estudio" maxlength="80" list="nichos-estudio" placeholder="Escolha ou digite um nicho"></label>
       <datalist id="nichos-estudio"><option value="Comida"><option value="Fruta"><option value="Novelinhas"><option value="Games"></datalist>
-      <label>Rede <select id="rede-estudio"><option value="facebook">Facebook</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option></select></label>
-      <button type="submit">Pesquisar na rede</button>
+      <label>Perfil do YouTube <input id="perfil-estudio" maxlength="100" placeholder="Opcional, @perfil ou link do canal"></label>
+      <label>Chave da YouTube Data API <input id="chave-youtube" type="password" autocomplete="off" maxlength="200"></label>
+      <button type="submit">Buscar vídeos no YouTube</button>
+      <p id="status-descobrir" role="status"></p><ul id="lista-descobrir"></ul>
+    </form>
+    <form id="form-montagem" hidden>
+      <label>Vídeos das cenas <input id="arquivos-montagem" type="file" accept="video/*" multiple required></label>
+      <ol id="ordem-montagem" aria-label="Ordem das cenas"></ol>
+      <button type="submit" id="juntar-cenas">Juntar cenas</button>
+      <p id="status-montagem" role="status"></p><a id="baixar-episodio" hidden>Baixar episódio</a>
     </form>
   </dialog>
   <script type="module" src="/src/portal.js"></script>

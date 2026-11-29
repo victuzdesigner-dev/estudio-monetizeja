@@ -216,7 +216,7 @@ async function webhook(req, s, fetcher, mode) {
   return new Response(null,{status:200});
 }
 
-async function criarRoteiro(req, s, fetcher, user) {
+async function criarRoteiro(req, s, fetcher, user, imagem = false) {
   if (!await access(user, s, fetcher)) return json({erro:"Sua conta precisa de acesso ao Estúdio."},403);
   const chave = req.headers.get("x-gemini-key") || "";
   const raw = await req.text();
@@ -225,14 +225,33 @@ async function criarRoteiro(req, s, fetcher, user) {
   try { entrada = JSON.parse(raw); } catch { return json({erro:"Envie uma ideia e a quantidade de cenas."},400); }
   const ideia = typeof entrada?.ideia === "string" ? entrada.ideia.trim() : "";
   const cenas = entrada?.cenas;
+  if (imagem) {
+    if (!ideia || ideia.length > 2500 || !/^[\w-]{20,200}$/.test(chave)) return json({erro:"Confira a descrição da cena e a chave Gemini."},400);
+    const resposta = await fetcher("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-image:generateContent", {
+      ...asJSON({contents:[{parts:[{text:ideia}]}],generationConfig:{responseModalities:["IMAGE"],imageConfig:{aspectRatio:"9:16"}}},"POST",{"x-goog-api-key":chave}),
+      signal:AbortSignal.timeout(40000),
+    });
+    if (!resposta.ok) return json({erro:"A imagem não foi gerada. Confira o acesso e a cota de imagens desta chave Gemini."}, resposta.status === 429 ? 429 : 422);
+    const dados = await resposta.json();
+    const img = dados.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData;
+    if (!img || !/^image\/(jpeg|png|webp)$/.test(img.mimeType)) return json({erro:"O Gemini não devolveu uma imagem para esta cena."},422);
+    return new Response(Buffer.from(img.data,"base64"),{headers:{"Content-Type":img.mimeType,"Cache-Control":"no-store"}});
+  }
   if (!ideia || ideia.length > 2500 || !Number.isInteger(cenas) || cenas < 1 || cenas > 10 || !/^[\w-]{20,200}$/.test(chave)) {
     return json({erro:"Confira a ideia, o número de cenas e a chave da API Gemini."},400);
   }
   const resposta = await fetcher("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent", {
     ...asJSON({
-      systemInstruction:{parts:[{text:"Escreva uma novelinha em português brasileiro. Entregue título, sinopse, ficha visual dos personagens, cenas numeradas e uma legenda curta para postagem. Cada cena deve ter falas e um prompt independente para o Google Flow com ambiente, aparência consistente dos personagens, enquadramento, movimento e ação. Escreva em texto simples."}]},
+      systemInstruction:{parts:[{text:"Escreva uma novelinha em português brasileiro. Cada cena tem falas, um prompt detalhado para uma imagem vertical e um prompt independente para animar a cena no Google Flow. Repita a aparência visual dos personagens em cada prompt de imagem. Respeite a quantidade solicitada."}]},
       contents:[{parts:[{text:`Quantidade de cenas: ${cenas}\nIdeia: ${ideia}`}]}],
-      generationConfig:{maxOutputTokens:3600, thinkingConfig:{thinkingBudget:0}},
+      generationConfig:{maxOutputTokens:4800, thinkingConfig:{thinkingBudget:0}, responseMimeType:"application/json", responseSchema:{
+        type:"OBJECT", required:["titulo","sinopse","legenda","cenas"], properties:{
+          titulo:{type:"STRING"}, sinopse:{type:"STRING"}, legenda:{type:"STRING"},
+          cenas:{type:"ARRAY", minItems:cenas, maxItems:cenas, items:{type:"OBJECT", required:["titulo","falas","imagem","video"], properties:{
+            titulo:{type:"STRING"}, falas:{type:"STRING"}, imagem:{type:"STRING"}, video:{type:"STRING"},
+          }}},
+        },
+      }},
     }, "POST", {"x-goog-api-key":chave}),
     signal:AbortSignal.timeout(22000),
   });
@@ -241,14 +260,48 @@ async function criarRoteiro(req, s, fetcher, user) {
   if (!resposta.ok) return json({erro:"O Gemini está indisponível. Tente novamente em instantes."},502);
   const dados = await resposta.json();
   const roteiro = (dados.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("\n").trim();
-  return roteiro ? json({roteiro}) : json({erro:"O Gemini não devolveu um roteiro. Tente reformular a ideia."},422);
+  let projeto;
+  try { projeto = JSON.parse(roteiro); } catch { return json({erro:"O Gemini não devolveu um roteiro completo. Tente novamente."},422); }
+  if (projeto?.cenas?.length !== cenas || !Array.isArray(projeto.cenas) || !projeto.cenas.every(c => c?.imagem && c?.video)) {
+    return json({erro:"O Gemini não devolveu todas as cenas. Tente novamente."},422);
+  }
+  return json({projeto});
+}
+
+async function descobrir(req, env, fetcher) {
+  const busca = new URL(req.url).searchParams;
+  const chave = env.YOUTUBE_API_KEY || req.headers.get("x-youtube-key") || "";
+  const termo = (busca.get("q") || "").trim().slice(0,100);
+  const perfil = (busca.get("perfil") || "").trim().replace(/^https:\/\/(?:www\.)?youtube\.com\//i, "").replace(/\/$/, "");
+  if (!/^[\w-]{20,200}$/.test(chave)) return json({erro:"Informe uma chave com a YouTube Data API ativada."},400);
+  if (!termo && !perfil) return json({erro:"Informe um nicho ou o @perfil do YouTube."},400);
+  const consulta = async (recurso, params) => {
+    const resposta = await fetcher(`https://www.googleapis.com/youtube/v3/${recurso}?${qs(params)}`, {headers:{"x-goog-api-key":chave}, signal:AbortSignal.timeout(9000)});
+    return resposta.ok ? resposta.json() : null;
+  };
+  let channelId;
+  if (perfil) {
+    if (!/^@[\p{L}\p{N}_.-]{2,40}$/u.test(perfil)) return json({erro:"Informe um @perfil ou o endereço youtube.com/@perfil."},400);
+    const canal = await consulta("channels",{part:"id",forHandle:perfil});
+    if (!canal) return json({erro:"Confira a chave, a ativação da YouTube Data API e a cota."},422);
+    channelId = canal.items?.[0]?.id;
+    if (!channelId) return json({erro:"Perfil não encontrado no YouTube."},404);
+  }
+  const itens = await consulta("search",{
+    part:"snippet",type:"video",maxResults:"12",regionCode:"BR",relevanceLanguage:"pt",
+    ...(channelId ? {channelId,order:"date"} : {q:termo,order:"viewCount",publishedAfter:new Date(Date.now()-14*day).toISOString()}),
+  });
+  if (!itens) return json({erro:"A busca falhou. Confira a chave e a cota da YouTube Data API."},422);
+  return json({videos:(itens.items || []).filter(v => /^[\w-]{11}$/.test(v.id?.videoId) && v.snippet).map(v => ({
+    id:v.id.videoId, titulo:v.snippet.title, canal:v.snippet.channelTitle, data:v.snippet.publishedAt,
+  }))});
 }
 
 export function createPortal(env = process.env, fetcher = fetch) {
   return async function handle(req) {
     const route = new URL(req.url).pathname;
     const s = settings(env);
-    const methods = {"/api/config":"GET","/api/conta":"GET","/api/checkout":"POST","/api/mp-webhook":"POST","/api/mp-webhook-producao":"POST","/api/roteiro":"POST"};
+    const methods = {"/api/config":"GET","/api/conta":"GET","/api/checkout":"POST","/api/mp-webhook":"POST","/api/mp-webhook-producao":"POST","/api/roteiro":"POST","/api/cena":"POST","/api/descobrir":"GET"};
     if (!Object.hasOwn(methods,route)) return json({erro:"Página não encontrada."},404);
     if (req.method !== methods[route]) return json({erro:"Método não permitido."},405);
     if (route === "/api/config") return json({
@@ -264,6 +317,8 @@ export function createPortal(env = process.env, fetcher = fetch) {
       if (!user) return json({erro:"Entre com uma conta de e-mail confirmado."},401);
       if (route === "/api/checkout") return await createCheckout(req,s,fetcher,user);
       if (route === "/api/roteiro") return await criarRoteiro(req,s,fetcher,user);
+      if (route === "/api/cena") return await criarRoteiro(req,s,fetcher,user,true);
+      if (route === "/api/descobrir") return await descobrir(req,env,fetcher);
       return json({ email:user.email, acesso:await access(user,s,fetcher), checkout:s.checkout, checkoutMode:s.mode });
     } catch {
       return json({erro:"Serviço indisponível no momento. Tente novamente."},502);

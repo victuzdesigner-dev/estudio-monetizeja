@@ -114,4 +114,9 @@ input{min-height:42px;padding:8px 11px;background:#110f0d;border:1px solid #6345
 #lista-cortes { padding: 0; margin: 0; list-style: none; }
 #lista-cortes li { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; }
 #lista-cortes label { display: flex; align-items: center; }
+#lista-cenas li { margin: 1rem 0; padding: .65rem 0; }
+#lista-cenas img { display: block; max-height: 240px; max-width: 100%; }
+#lista-cenas a { display: inline-block; margin: .4rem; }
+#lista-descobrir { display: grid; grid-template-columns: repeat(auto-fit,minmax(158px,1fr)); list-style: none; padding: 0; gap: 1rem; }
+#lista-descobrir img { display: block; width: 100%; border-radius: .5rem; }
 #previa-corte { width: 100%; max-height: 46vh; background: #101010; }

@@ -119,12 +119,19 @@ function entrarNoEstudio() {
   abrirEstudio(() => abrir(), async () => {
     await atualizar();
     return Boolean(conta?.acesso);
-  }, async (dados, chave, signal) => {
+  }, async (rota, dados, chave, signal) => {
     if (demo) throw new Error("Entre no portal online para gerar com o Gemini.");
-    return autenticado("/api/roteiro", {
+    if (rota === "/api/descobrir") return autenticado(`${rota}?${new URLSearchParams(dados)}`, {headers:{"x-youtube-key":chave}, signal});
+    const options = {
       method:"POST", headers:{"Content-Type":"application/json", "x-gemini-key":chave},
       body:JSON.stringify(dados), signal,
-    });
+    };
+    if (rota !== "/api/cena") return autenticado(rota, options);
+    const { data } = await cliente.auth.getSession();
+    if (!data.session) throw new Error("Entre novamente no portal.");
+    const resposta = await fetch(rota, {...options, headers:{...options.headers, Authorization:"Bearer " + data.session.access_token}});
+    if (!resposta.ok) throw new Error((await resposta.json()).erro || "Não foi possível gerar a imagem.");
+    return resposta.blob();
   });
 }
 $("abrir-estudio").onclick = entrarNoEstudio;

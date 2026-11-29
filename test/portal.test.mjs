@@ -56,6 +56,7 @@ test("roteiro usa a chave do cliente somente no Gemini e exige acesso ao estúdi
   let liberado = false;
   let chamadas = 0;
   const chave = "gemini-chave-ficticia-para-teste";
+  const projeto = {titulo:"Família",sinopse:"Uma história curta",legenda:"Parte 1",cenas:Array.from({length:3},() => ({titulo:"Cena",falas:"Oi",imagem:"Retrato",video:"Movimento"}))};
   const app = createPortal(env, async (url, opts) => {
     if (url.includes("/auth/v1/user")) return newUser(true);
     if (url.includes("studio_invites")) return mock(liberado ? [{expires_at:null}] : []);
@@ -65,14 +66,36 @@ test("roteiro usa a chave do cliente somente no Gemini e exige acesso ao estúdi
     assert.equal(opts.headers.Authorization, undefined);
     assert.match(JSON.parse(opts.body).contents[0].parts[0].text, /Quantidade de cenas: 3/);
     chamadas++;
-    return mock({candidates:[{content:{parts:[{text:"Cena 1"}]}}]});
+    return mock({candidates:[{content:{parts:[{text:JSON.stringify(projeto)}]}}]});
   });
   const enviar = cenas => app(post("/api/roteiro", {ideia:"Uma história de família", cenas}, {...signedUser,"x-gemini-key":chave}));
   assert.equal((await enviar(3)).status, 403);
   liberado = true;
   assert.equal((await enviar(11)).status, 400);
-  assert.deepEqual(await (await enviar(3)).json(), {roteiro:"Cena 1"});
+  assert.deepEqual(await (await enviar(3)).json(), {projeto});
   assert.equal(chamadas, 1);
+});
+test("Descobrir consulta vídeos recentes e resolve o identificador do perfil", async () => {
+  const chave = "youtube-chave-ficticia-de-teste";
+  const app = createPortal(env, async (url, opts) => {
+    if (url.includes("/auth/v1/user")) return newUser(true);
+    const recurso = new URL(url);
+    assert.equal(recurso.hostname, "www.googleapis.com");
+    assert.equal(opts.headers["x-goog-api-key"], chave);
+    if (recurso.pathname.endsWith("/channels")) {
+      assert.equal(recurso.searchParams.get("forHandle"), "@cozinha");
+      return mock({items:[{id:"UC_cozinha"}]});
+    }
+    const canal = recurso.searchParams.get("channelId");
+    assert.equal(recurso.searchParams.get("order"), canal ? "date" : "viewCount");
+    if (canal) assert.equal(canal,"UC_cozinha");
+    else assert.equal(recurso.searchParams.get("q"),"comida");
+    return mock({items:[{id:{videoId:"Abcdefg1234"},snippet:{title:"Receita",channelTitle:"Cozinha"}}]});
+  });
+  for (const query of ["q=comida","perfil=%40cozinha"]) {
+    const resposta = await app(get("/api/descobrir?"+query,{...signedUser,"x-youtube-key":chave}));
+    assert.deepEqual((await resposta.json()).videos,[{id:"Abcdefg1234",titulo:"Receita",canal:"Cozinha"}]);
+  }
 });
 test("preço vem do servidor e somente link sandbox pode ser entregue", async () => {
   let pref;

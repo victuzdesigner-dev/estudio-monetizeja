@@ -1,3 +1,6 @@
+import { configurarCriacao, configurarDescoberta } from "./criacao.js";
+import { configurarMontagem } from "./montagem.js";
+
 const $ = id => document.getElementById(id);
 const estudio = $("estudio-web");
 const previa = $("previa-corte");
@@ -97,12 +100,12 @@ async function gravar(video, tipo, ate, signal, texto) {
   }
 }
 
-export function abrirEstudio(voltar, verificarAcesso, gerarRoteiro) {
+export function abrirEstudio(voltar, verificarAcesso, requisitar) {
   const sessao = new AbortController();
   const corte = $("form-corte");
   const criacao = $("form-criacao");
   const descobrir = $("form-descobrir");
-  const abas = [["aba-cortes", corte], ["aba-criacao", criacao], ["aba-descobrir", descobrir]];
+  const abas = [["aba-cortes", corte], ["aba-criacao", criacao], ["aba-descobrir", descobrir], ["aba-montagem", $("form-montagem")]];
   for (const [id, form] of abas) {
     form.hidden = form !== corte;
     $(id).setAttribute("aria-pressed", String(form === corte));
@@ -114,42 +117,13 @@ export function abrirEstudio(voltar, verificarAcesso, gerarRoteiro) {
       }
     };
   }
-  descobrir.onsubmit = event => {
-    event.preventDefault();
-    const nicho = $("nicho-estudio").value.trim();
-    if (!nicho) return;
-    const redes = {facebook:"https://www.facebook.com/search/videos/?q=", tiktok:"https://www.tiktok.com/search?q=", youtube:"https://www.youtube.com/results?search_query="};
-    const destino = redes[$("rede-estudio").value];
-    if (destino) window.open(destino + encodeURIComponent(nicho), "_blank", "noopener,noreferrer");
-  };
-  criacao.onsubmit = async event => {
-    event.preventDefault();
-    const chave = $("chave-gemini");
-    const botao = $("gerar-roteiro");
-    botao.disabled = true;
-    $("status-criacao").textContent = "Gerando roteiro com o Gemini…";
-    try {
-      const dados = await gerarRoteiro({ideia:$("ideia-novelinha").value, cenas:$("cenas-novelinha").valueAsNumber}, chave.value.trim(), sessao.signal);
-      sessao.signal.throwIfAborted();
-      $("roteiro-novelinha").value = dados.roteiro;
-      $("resultado-criacao").hidden = false;
-      $("status-criacao").textContent = "Roteiro pronto. Copie o prompt de cada cena para gerar no Flow.";
-    } catch (error) {
-      if (!sessao.signal.aborted) $("status-criacao").textContent = error.message;
-    } finally { if (!sessao.signal.aborted) botao.disabled = false; }
-  };
-  $("copiar-roteiro").onclick = async () => {
-    try {
-      await navigator.clipboard.writeText($("roteiro-novelinha").value);
-      $("status-criacao").textContent = "Roteiro copiado.";
-    } catch {
-      $("roteiro-novelinha").select();
-      $("status-criacao").textContent = "Use Ctrl+C para copiar o texto selecionado.";
-    }
-  };
+  configurarCriacao(requisitar, sessao.signal);
+  configurarDescoberta(requisitar, sessao.signal);
+  configurarMontagem(verificarAcesso, sessao.signal);
   const atualizarModo = () => {
     inicio.closest(".intervalo-corte").hidden = modo.value !== "trecho";
     $("campo-duracao").hidden = modo.value !== "lote";
+    $("campo-maximo").hidden = modo.value === "trecho";
     $("campo-texto-corte").hidden = modo.value === "inteiro";
     inicio.disabled = fim.disabled = modo.value !== "trecho";
     $("gerar-corte").textContent = {trecho:"Gerar corte", lote:"Gerar cortes", inteiro:"Preparar vídeo inteiro"}[modo.value];
@@ -199,21 +173,22 @@ export function abrirEstudio(voltar, verificarAcesso, gerarRoteiro) {
   corte.onsubmit = async event => {
     event.preventDefault();
     if (tarefa) return;
-    const arquivoAtual = arquivo.files[0];
-    if (!arquivoAtual) return;
+    const arquivos = Array.from(arquivo.files);
     const inteiro = modo.value === "inteiro";
     const lote = modo.value === "lote";
     const texto = $("texto-corte").value.trim();
-    const de = lote ? 0 : inicio.valueAsNumber;
-    const ate = lote ? previa.duration : fim.valueAsNumber;
-    const passo = lote ? duracao.valueAsNumber : ate - de;
-    if (!inteiro && !(de >= 0 && ate > de && ate <= previa.duration && Number.isFinite(ate) && passo > 0)) {
-      status.textContent = "Informe um intervalo dentro da duração do vídeo.";
+    const inicioManual = inicio.valueAsNumber;
+    const fimManual = fim.valueAsNumber;
+    const maximo = $("maximo-original").valueAsNumber;
+    const duracaoLote = duracao.valueAsNumber;
+    if (!arquivos.length) return;
+    if (arquivos.length > 15 || (!lote && !inteiro && arquivos.length > 1)) {
+      status.textContent = "Selecione um arquivo para um trecho ou até 15 no lote.";
       return;
     }
-    const partes = inteiro ? 1 : Math.ceil((ate - de) / passo);
-    if (partes > 24) {
-      status.textContent = "Este lote geraria mais de 24 cortes. Aumente a duração por corte.";
+    if ((!inteiro && !lote && !(inicioManual >= 0 && fimManual > inicioManual && fimManual <= previa.duration))
+      || (lote && !(duracaoLote >= 1))) {
+      status.textContent = "Confira a duração do corte.";
       return;
     }
     const tipo = typeof MediaRecorder !== "undefined" &&
@@ -229,35 +204,55 @@ export function abrirEstudio(voltar, verificarAcesso, gerarRoteiro) {
     try {
       if (!await verificarAcesso()) throw new Error("Não foi possível confirmar o acesso da sua conta.");
       trabalho.signal.throwIfAborted();
-      if (inteiro) {
-        adicionarResultado(arquivoAtual, arquivoAtual.name);
-        status.textContent = "Vídeo inteiro pronto para baixar.";
-        return;
-      }
-      previa.pause();
-      const extensao = tipo.startsWith("video/mp4") ? "mp4" : "webm";
-      const nome = arquivoAtual.name.replace(/\.[^.]+$/, "");
-      for (let parte = 0; parte < partes; parte++) {
-        trabalho.signal.throwIfAborted();
-        const comeco = de + parte * passo;
-        const termino = Math.min(ate, comeco + passo);
-        if (Math.abs(previa.currentTime - comeco) > 0.001) {
+      let prontos = 0;
+      let pulados = 0;
+      for (const arquivoAtual of arquivos) {
+        if (lote || (inteiro && Number.isFinite(maximo))) {
           await new Promise((resolve, reject) => {
-            const signal = AbortSignal.any([trabalho.signal, AbortSignal.timeout(10000)]);
-            signal.addEventListener("abort", () => reject(signal.reason), { once:true });
-            previa.addEventListener("seeked", resolve, { once:true, signal });
-            previa.currentTime = comeco;
+            const eventos = new AbortController();
+            const signal = AbortSignal.any([trabalho.signal, eventos.signal, AbortSignal.timeout(10000)]);
+            signal.throwIfAborted();
+            signal.addEventListener("abort", () => reject(signal.reason), {once:true});
+            previa.addEventListener("loadeddata", () => { resolve(); eventos.abort(); }, {once:true,signal});
+            previa.addEventListener("error", () => { reject(new Error("Arquivo de vídeo inválido.")); eventos.abort(); }, {once:true,signal});
+            if (fonte) URL.revokeObjectURL(fonte);
+            fonte = URL.createObjectURL(arquivoAtual);
+            previa.src = fonte;
           });
+          if (!Number.isFinite(previa.duration) || (Number.isFinite(maximo) && previa.duration > maximo)) { pulados++; continue; }
         }
-        status.textContent = `Gerando ${parte + 1} de ${partes}. Mantenha esta aba aberta.`;
-        const limite = AbortSignal.timeout(Math.min(2147483647, Math.ceil((termino - comeco + 15) * 1000)));
-        const sinal = AbortSignal.any([trabalho.signal, limite]);
-        const blob = await gravar(previa, tipo, termino, sinal, texto);
-        sinal.throwIfAborted();
-        if (!blob.size || previa.error) throw new Error("O navegador não concluiu o corte. Tente outro arquivo.");
-        adicionarResultado(blob, `${nome}-corte-${parte + 1}.${extensao}`);
+        if (inteiro) { adicionarResultado(arquivoAtual, arquivoAtual.name); prontos++; continue; }
+        previa.pause();
+        const de = lote ? 0 : inicioManual;
+        const ate = lote ? previa.duration : fimManual;
+        const passo = lote ? duracaoLote : ate - de;
+        const partes = Math.ceil((ate - de) / passo);
+        if (partes > 24 || partes + prontos > 60) { pulados++; continue; }
+        const extensao = tipo.startsWith("video/mp4") ? "mp4" : "webm";
+        const nome = arquivoAtual.name.replace(/\.[^.]+$/, "");
+        for (let parte = 0; parte < partes; parte++) {
+          trabalho.signal.throwIfAborted();
+          const comeco = de + parte * passo;
+          const termino = Math.min(ate, comeco + passo);
+          if (Math.abs(previa.currentTime - comeco) > 0.001) {
+            await new Promise((resolve, reject) => {
+              const signal = AbortSignal.any([trabalho.signal, AbortSignal.timeout(10000)]);
+              signal.addEventListener("abort", () => reject(signal.reason), { once:true });
+              previa.addEventListener("seeked", resolve, { once:true, signal });
+              previa.currentTime = comeco;
+            });
+          }
+          status.textContent = `Gerando ${parte + 1} de ${partes}. Mantenha esta aba aberta.`;
+          const limite = AbortSignal.timeout(Math.min(2147483647, Math.ceil((termino - comeco + 15) * 1000)));
+          const sinal = AbortSignal.any([trabalho.signal, limite]);
+          const blob = await gravar(previa, tipo, termino, sinal, texto);
+          sinal.throwIfAborted();
+          if (!blob.size || previa.error) throw new Error("O navegador não concluiu o corte. Tente outro arquivo.");
+          prontos++;
+          adicionarResultado(blob, `${nome}-corte-${parte + 1}.${extensao}`);
+        }
       }
-      status.textContent = partes === 1 ? "Corte pronto para baixar." : `${partes} cortes prontos para baixar.`;
+      status.textContent = `${prontos} arquivo(s) pronto(s) para baixar.${pulados ? ` ${pulados} original(is) fora dos limites.` : ""}`;
     } catch (error) {
       if (!trabalho.signal.aborted) status.textContent = error.name === "TimeoutError" ? "A exportação demorou demais. Tente um trecho menor." : error.message;
     } finally {
