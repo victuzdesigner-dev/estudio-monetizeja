@@ -1,6 +1,8 @@
+import { gerarNoFlow } from "./flow-conector.js";
+
 const $ = id => document.getElementById(id);
 
-export function configurarCriacao(requisitar, signal) {
+export function configurarCriacao(requisitar, signal, receberVideos) {
   const status = $("status-criacao");
   const chave = $("chave-gemini");
   const lista = $("lista-cenas");
@@ -13,7 +15,9 @@ export function configurarCriacao(requisitar, signal) {
   signal.addEventListener("abort", limpar, {once:true});
   const gerar = $("gerar-roteiro");
   const gerarImagens = $("gerar-imagens");
+  const gerarVideos = $("gerar-episodio-flow");
   gerarImagens.disabled = false;
+  gerarVideos.disabled = false;
   $("form-criacao").onsubmit = async event => {
     event.preventDefault();
     gerar.disabled = true;
@@ -57,8 +61,24 @@ export function configurarCriacao(requisitar, signal) {
         lista.append(item);
         return { cena, imagem, baixar };
       });
+      gerarVideos.onclick = async () => {
+        gerar.disabled = gerarImagens.disabled = gerarVideos.disabled = true;
+        status.textContent = "Conectando ao projeto aberto no Flow…";
+        try {
+          const arquivos = await gerarNoFlow(cartoes.map(({cena}) => cena.video), texto => { status.textContent = texto; }, signal);
+          status.textContent = "Vídeos recebidos do Flow.";
+          receberVideos(arquivos);
+        } catch (erro) {
+          if (!signal.aborted) status.textContent = erro.message;
+        } finally {
+          if (!signal.aborted) {
+            gerar.disabled = gerarVideos.disabled = false;
+            gerarImagens.disabled = cartoes.every(c => !c.imagem.hidden);
+          }
+        }
+      };
       gerarImagens.onclick = async () => {
-        gerar.disabled = gerarImagens.disabled = true;
+        gerar.disabled = gerarImagens.disabled = gerarVideos.disabled = true;
         try {
           for (const [indice, {cena, imagem, baixar}] of cartoes.entries()) {
             if (!imagem.hidden) continue;
@@ -78,6 +98,7 @@ export function configurarCriacao(requisitar, signal) {
         } finally {
           if (!signal.aborted) {
             gerar.disabled = false;
+            gerarVideos.disabled = false;
             gerarImagens.disabled = cartoes.every(c => !c.imagem.hidden);
           }
         }

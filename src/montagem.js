@@ -41,7 +41,7 @@ export function configurarMontagem(verificarAcesso, sessao) {
   }, {once:true});
   form.onsubmit = async event => {
     event.preventDefault();
-    if (ordem.length < 2 || ordem.length > 15) { status.textContent = "Selecione de 2 a 15 vídeos para montar o episódio."; return; }
+    if (!ordem.length || ordem.length > 15) { status.textContent = "Selecione de 1 a 15 vídeos para montar o episódio."; return; }
     const tipos = ["video/mp4;codecs=avc1.420034,mp4a.40.2","video/webm;codecs=vp8,opus"];
     const tipo = typeof MediaRecorder !== "undefined" && tipos.find(t => MediaRecorder.isTypeSupported(t));
     if (!tipo || !window.AudioContext) { status.textContent = "Use uma versão atual do Chrome ou Edge."; return; }
@@ -114,6 +114,13 @@ export function configurarMontagem(verificarAcesso, sessao) {
       await audio.close();
       if (!sessao.aborted) botao.disabled = arquivos.disabled = false;
     }
+  };
+  return files => {
+    if (sessao.aborted || botao.disabled) return;
+    arquivos.value = "";
+    ordem = files.slice();
+    renderizar();
+    form.requestSubmit();
   };
 }
 

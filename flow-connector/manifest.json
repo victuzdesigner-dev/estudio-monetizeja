@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Conector Flow do Estúdio MonetizeJá",
+  "version": "0.1.0",
+  "description": "Envia cenas do Estúdio MonetizeJá ao Flow aberto no Chrome e devolve os clipes ao Estúdio.",
+  "permissions": ["scripting"],
+  "host_permissions": ["https://flow.google.com/*", "https://*.googleusercontent.com/*"],
+  "background": {"service_worker": "worker.js", "type": "module"},
+  "content_scripts": [{"matches":["https://estudio-monetizeja.netlify.app/*"],"js":["portal.js"],"run_at":"document_start"}]
+}

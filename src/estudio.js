@@ -117,9 +117,12 @@ export function abrirEstudio(voltar, verificarAcesso, requisitar) {
       }
     };
   }
-  configurarCriacao(requisitar, sessao.signal);
+  const importarVideos = configurarMontagem(verificarAcesso, sessao.signal);
+  configurarCriacao(requisitar, sessao.signal, arquivos => {
+    $("aba-montagem").click();
+    importarVideos(arquivos);
+  });
   configurarDescoberta(requisitar, sessao.signal);
-  configurarMontagem(verificarAcesso, sessao.signal);
   const atualizarModo = () => {
     inicio.closest(".intervalo-corte").hidden = modo.value !== "trecho";
     $("campo-duracao").hidden = modo.value !== "lote";
