@@ -121,6 +121,7 @@
       <div id="conta-logada" hidden>
         <p class="account-email" id="email-conta"></p>
         <strong id="estado"></strong>
+        <button type="button" class="button primary" id="abrir-estudio" hidden>Abrir Estúdio</button>
         <p id="validade"></p>
         <div id="comprar" class="purchase" hidden>
           <output id="plano-selecionado"></output>
@@ -131,6 +132,20 @@
         <div class="actions"><button type="button" class="button secondary" id="atualizar">Verificar acesso</button><button type="button" class="button secondary" id="sair">Sair da conta</button></div>
       </div>
     </div>
+  </dialog>
+  <dialog id="estudio-web" aria-labelledby="titulo-estudio">
+    <header><h2 id="titulo-estudio">Estúdio de Cortes</h2><button type="button" id="fechar-estudio">Voltar à conta</button></header>
+    <form id="form-corte">
+      <label>Vídeo do seu dispositivo <input id="arquivo-corte" type="file" accept="video/*" required></label>
+      <video id="previa-corte" controls playsinline preload="metadata" hidden></video>
+      <div class="intervalo-corte">
+        <label>Início em segundos <input id="inicio-corte" type="number" min="0" value="0" step="any" required></label>
+        <label>Fim em segundos <input id="fim-corte" type="number" min="0" step="any" required></label>
+      </div>
+      <button type="submit" id="gerar-corte">Gerar corte</button>
+      <a id="baixar-corte" hidden>Baixar corte</a>
+      <p id="status-corte" role="status"></p>
+    </form>
   </dialog>
   <script type="module" src="/src/portal.js"></script>
 </body>

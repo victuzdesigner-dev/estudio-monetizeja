@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { planoPorCodigo } from "../planos.mjs";
 import "./portal.css";
+import { abrirEstudio } from "./estudio.js";
 
 const $ = id => document.getElementById(id);
 const dialog = $("painel-conta");
@@ -51,6 +52,7 @@ function renderizar() {
 
   $("email-conta").textContent = conta.email;
   const { acesso, checkout } = conta;
+  $("abrir-estudio").hidden = !acesso;
   const codigo = codigoSelecionado();
   const pendente = demo && conta.pagamentoPendente?.plano === codigo;
   $("estado").textContent = acesso ? (demo ? "Acesso de teste liberado" : acesso.tipo === "convite" ? "Acesso por convite" : acesso.tipo === "pagamento" ? "Pagamento confirmado" : "Pagamento de teste confirmado")
@@ -110,10 +112,21 @@ document.querySelectorAll("[data-plano]").forEach(b => {
   b.onclick = () => { lembrarPlano(b.dataset.plano); abrir("cadastro"); };
 });
 $("trocar-plano").onclick = () => dialog.close();
+function entrarNoEstudio() {
+  if (!conta?.acesso) return;
+  if (voltouDoCheckout) history.replaceState(null, "", "/");
+  dialog.close();
+  abrirEstudio(() => abrir(), async () => {
+    await atualizar();
+    return Boolean(conta?.acesso);
+  });
+}
+$("abrir-estudio").onclick = entrarNoEstudio;
 $("trocar-modo").onclick = () => abrir(modo === "cadastro" ? "entrar" : "cadastro");
 $("atualizar").onclick = async () => {
   await atualizar();
-  if (conta?.acesso) msg("Seu acesso está liberado.");
+  if (voltouDoCheckout && ["pagamento", "teste"].includes(conta?.acesso?.tipo)) entrarNoEstudio();
+  else if (conta?.acesso) msg("Seu acesso está liberado.");
   else if (conta?.checkout) msg("Aguardando a confirmação do Mercado Pago.");
 };
 $("sair").onclick = async () => {
@@ -195,15 +208,14 @@ async function iniciar() {
     if (dialog.open || voltouDoCheckout || retornoDaConta) abrir(modo);
     if (retornoDaConta && !conta) msg("Não foi possível confirmar a sessão. Solicite outro link ou entre com Google.");
     if (voltouDoCheckout) {
-      history.replaceState(null, "", "/");
       const confirmado = () => ["pagamento", "teste"].includes(conta?.acesso?.tipo);
-      for (let tentativa = 0; tentativa < 7 && conta?.checkout && !confirmado(); tentativa++) {
+      for (let tentativa = 0; tentativa < 36 && conta?.checkout && !confirmado(); tentativa++) {
         msg("Aguardando confirmação do pagamento. Você pode verificar o acesso a qualquer momento.");
-        await new Promise(resolve => setTimeout(resolve, 4500));
+        await new Promise(resolve => setTimeout(resolve, 5000));
         if (!dialog.open) break;
         await atualizar();
       }
-      if (confirmado()) msg("Pagamento confirmado. Seu acesso está liberado.");
+      if (confirmado() && dialog.open) entrarNoEstudio();
     }
   } catch {
     if (dialog.open) msg("O portal não respondeu. Tente novamente mais tarde.");
