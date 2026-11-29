@@ -124,3 +124,33 @@ test("webhook exige assinatura correta e consulta o provedor antes de conceder",
   assert(!conciliarPagamento({...payment,collector_id:8899},order,"9944",provider));
   assert.equal(conciliarPagamento({...payment,status:"refunded"},order,"9944",provider).p_status,"inactive");
 });
+
+test("produção concilia exclusivamente pagamentos reais com o pedido e a chave de produção", async () => {
+  const prodSecret = "assinatura-producao-ficticia";
+  const prodToken = "APP_USR-producao-ficticia";
+  const path = "/api/mp-webhook-producao?data.id=" + provider;
+  const ts = "1760000000000";
+  const event = {type:"payment", data:{id:provider}};
+  const request = key => post(path,event,{
+    "x-request-id":"checkout-producao",
+    "x-signature":"ts="+ts+",v1="+createHmac("sha256",key).update("id:"+provider+";request-id:checkout-producao;ts:"+ts+";").digest("hex"),
+  });
+  const writes = [];
+  let live = false;
+  const app = createPortal({...env,CHECKOUT_MODE:"off",MP_PROD_ACCESS_TOKEN:prodToken,
+    MP_PROD_COLLECTOR_ID:"9944",MP_PROD_WEBHOOK_SECRET:prodSecret}, async (url,opts) => {
+    if (url.includes("/v1/payments/")) {
+      assert.equal(opts.headers.Authorization,"Bearer "+prodToken);
+      return mock({...payment,live_mode:live});
+    }
+    if (url.includes("/rpc/")) { writes.push(JSON.parse(opts.body)); return new Response(null,{status:204}); }
+    assert.equal(new URL(url).searchParams.get("mode"),"eq.production");
+    return mock([order]);
+  });
+  assert.equal((await app(request(secret))).status,401);
+  assert.equal((await app(request(prodSecret))).status,200);
+  assert.equal(writes.length,0);
+  live = true;
+  assert.equal((await app(request(prodSecret))).status,200);
+  assert.equal(writes[0].p_status,"approved");
+});

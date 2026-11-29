@@ -31,10 +31,17 @@ function settings(env) {
   const authReady = SUPABASE_URL.endsWith(".supabase.co") && /^sb_publishable_[\w-]+$/.test(publishable)
     && (/^sb_secret_[\w-]+$/.test(service) || legacyServiceRole(service));
   const origin = configuredOrigin(env.PORTAL_ORIGIN);
-  const testToken = /^(TEST|APP_USR)-/.test(env.MP_ACCESS_TOKEN || "");
-  const checkout = authReady && origin && env.CHECKOUT_MODE === "sandbox" && testToken
-    && digits.test(env.MP_COLLECTOR_ID || "") && Boolean(env.MP_WEBHOOK_SECRET);
-  return { authReady, origin, SUPABASE_URL, publishable, service, checkout: Boolean(checkout), env };
+  const mode = env.CHECKOUT_MODE === "sandbox" ? "sandbox" : "production";
+  const payment = mode => {
+    const live = mode === "production";
+    const token = live ? env.MP_PROD_ACCESS_TOKEN : env.MP_ACCESS_TOKEN;
+    const collector = live ? env.MP_PROD_COLLECTOR_ID : env.MP_COLLECTOR_ID;
+    const secret = live ? env.MP_PROD_WEBHOOK_SECRET : env.MP_WEBHOOK_SECRET;
+    const validToken = (live ? /^APP_USR-/ : /^(TEST|APP_USR)-/).test(token || "");
+    return { mode, live, token, collector, secret, ready: Boolean(authReady && origin && validToken && digits.test(collector || "") && secret) };
+  };
+  const checkout = env.CHECKOUT_MODE === mode && payment(mode).ready;
+  return { authReady, origin, SUPABASE_URL, publishable, service, checkout, mode, payment };
 }
 
 async function getJSON(fetcher, url, init = {}) {
@@ -79,12 +86,13 @@ async function access(user, s, fetcher) {
   const [invites, orders] = await Promise.all([
     table(s, fetcher, "studio_invites?" + qs({ select:"expires_at", email:"eq." + user.email, limit:1 })),
     table(s, fetcher, "studio_orders?" + qs({ select:"plan_code,access_days,studio_payments!inner(approved_at,status)", user_id:"eq." + user.id,
-      "studio_payments.status":"eq.approved", mode:"eq.sandbox" })),
+      "studio_payments.status":"eq.approved", mode:"eq." + s.mode })),
   ]);
   const now = Date.now();
   const convite = invites.find(x => x.expires_at === null || Date.parse(x.expires_at) > now);
+  const tipo = s.mode === "sandbox" ? "teste" : "pagamento";
   if (orders.some(o => o.plan_code === "vitalicio" && o.studio_payments.some(p => Number.isFinite(Date.parse(p.approved_at))))) {
-    return { tipo:"teste", plano:"vitalicio", ate:null };
+    return { tipo, plano:"vitalicio", ate:null };
   }
   if (convite?.expires_at === null) return { tipo:"convite", ate:null };
   const ends = orders.filter(o => o.plan_code === "mensal")
@@ -92,19 +100,21 @@ async function access(user, s, fetcher) {
     .filter(end => end > now);
   const end = Math.max(...ends);
   if (convite && Date.parse(convite.expires_at) >= end) return { tipo:"convite", ate:convite.expires_at };
-  return Number.isFinite(end) ? { tipo:"teste", plano:"mensal", ate:new Date(end).toISOString() } : null;
+  return Number.isFinite(end) ? { tipo, plano:"mensal", ate:new Date(end).toISOString() } : null;
 }
 
-function checkoutUrl(text) {
+function checkoutUrl(text, live) {
   try {
     const u = new URL(text);
-    return u.protocol === "https:" && /^sandbox\.mercadopago\.com(?:\.br)?$/.test(u.hostname)
+    const allowed = live ? /^www\.mercadopago\.com\.br$/ : /^sandbox\.mercadopago\.com(?:\.br)?$/;
+    return u.protocol === "https:" && allowed.test(u.hostname)
       && !u.username && !u.password && !u.port ? u.href : "";
   } catch { return ""; }
 }
 
 async function createCheckout(req, s, fetcher, user) {
-  if (!s.checkout) return json({ erro: "Checkout de teste desativado." }, 503);
+  if (!s.checkout) return json({ erro: "Checkout desativado." }, 503);
+  const { mode, live, token } = s.payment(s.mode);
   if (req.headers.get("origin") !== s.origin) return json({ erro: "Origem inválida." }, 403);
   const body = await req.json().catch(() => null);
   const id = body?.pedido;
@@ -115,29 +125,29 @@ async function createCheckout(req, s, fetcher, user) {
   const ativo = await access(user, s, fetcher);
   if (ativo && (ativo.ate === null || code === "mensal")) return json({ erro:"Esta conta já tem acesso ativo." },409);
   await table(s, fetcher, "studio_orders?on_conflict=id", asJSON(
-    { id, user_id:user.id, amount_cents:plano.centavos, plan_code:code, access_days:plano.dias, mode:"sandbox" },
+    { id, user_id:user.id, amount_cents:plano.centavos, plan_code:code, access_days:plano.dias, mode },
     "POST", { Prefer: "resolution=ignore-duplicates,return=minimal" },
   ));
-  const criterio = qs({ id:"eq."+id, user_id:"eq."+user.id, mode:"eq.sandbox", plan_code:"eq."+code,
+  const criterio = qs({ id:"eq."+id, user_id:"eq."+user.id, mode:"eq."+mode, plan_code:"eq."+code,
     amount_cents:"eq."+plano.centavos, select:"id,checkout_url,amount_cents,created_at" });
   const [order] = await table(s, fetcher, "studio_orders?" + criterio);
   if (!order) return json({ erro: "Pedido indisponível." }, 409);
   if (Date.now() - Date.parse(order.created_at) > day) return json({ erro:"Pedido expirado. Atualize a página para tentar novamente." }, 409);
-  if (checkoutUrl(order.checkout_url)) return json({ url: order.checkout_url });
+  if (checkoutUrl(order.checkout_url, live)) return json({ url: order.checkout_url });
   const retorno = s.origin + "/?retorno=pagamento";
   const pref = await getJSON(fetcher, mp + "/checkout/preferences", asJSON({
-    items: [{ id:code, title:"Estudio MonetizeJá — " + plano.nome + " (teste)", quantity:1, currency_id:"BRL", unit_price:order.amount_cents/100 }],
+    items: [{ id:code, title:"Estudio MonetizeJá — " + plano.nome + (live ? "" : " (teste)"), quantity:1, currency_id:"BRL", unit_price:order.amount_cents/100 }],
     payment_methods:{ installments:1 },
-    external_reference:id, payer:{email:user.email}, notification_url:s.origin+"/api/mp-webhook?source_news=webhooks",
+    external_reference:id, payer:{email:user.email}, notification_url:s.origin+"/api/mp-webhook"+(live ? "-producao" : "")+"?source_news=webhooks",
     back_urls:{success:retorno,pending:retorno,failure:retorno},
     expires:true, expiration_date_from:new Date().toISOString(), expiration_date_to:new Date(Date.parse(order.created_at)+day).toISOString(),
-  }, "POST", { Authorization: "Bearer " + s.env.MP_ACCESS_TOKEN, "X-Idempotency-Key": id }));
-  const url = checkoutUrl(pref.sandbox_init_point);
-  if (!url) return json({erro:"O Mercado Pago não retornou um checkout de teste."},502);
+  }, "POST", { Authorization: "Bearer " + token, "X-Idempotency-Key": id }));
+  const url = checkoutUrl(live ? pref.init_point : pref.sandbox_init_point, live);
+  if (!url) return json({erro:"O Mercado Pago não retornou um link de checkout válido."},502);
   const [salvo] = await table(s, fetcher, "studio_orders?" + criterio + "&checkout_url=is.null",
     asJSON({checkout_url:url},"PATCH",{Prefer:"return=representation"}));
   const [mesmo] = salvo ? [salvo] : await table(s,fetcher,"studio_orders?"+criterio);
-  return checkoutUrl(mesmo?.checkout_url) ? json({url:mesmo.checkout_url}) : json({erro:"Pedido indisponível."},409);
+  return checkoutUrl(mesmo?.checkout_url, live) ? json({url:mesmo.checkout_url}) : json({erro:"Pedido indisponível."},409);
 }
 
 export function verificarAssinatura(req, id, secret) {
@@ -150,8 +160,8 @@ export function verificarAssinatura(req, id, secret) {
   return timingSafeEqual(createHmac("sha256", secret).update(manifest).digest(), Buffer.from(v1, "hex"));
 }
 
-export function conciliarPagamento(payment, order, collector, id) {
-  if (payment.live_mode !== false || String(payment.collector_id) !== String(collector) ||
+export function conciliarPagamento(payment, order, collector, id, live = false) {
+  if (payment.live_mode !== live || String(payment.collector_id) !== String(collector) ||
       String(payment.id) !== id || payment.external_reference !== order.id || payment.currency_id !== "BRL" ||
       Math.round(Number(payment.transaction_amount) * 100) !== order.amount_cents ||
       !Number.isFinite(Date.parse(payment.date_last_updated))) return null;
@@ -164,11 +174,12 @@ export function conciliarPagamento(payment, order, collector, id) {
   };
 }
 
-async function webhook(req, s, fetcher) {
-  if (!s.checkout) return json({ erro:"Checkout de teste desativado." },503);
+async function webhook(req, s, fetcher, mode) {
+  const { ready, live, token, collector, secret } = s.payment(mode);
+  if (!ready) return json({ erro:"Notificações ainda não configuradas." },503);
   const url = new URL(req.url);
   const id = url.searchParams.get("data.id") || "";
-  if (!verificarAssinatura(req,id,s.env.MP_WEBHOOK_SECRET)) {
+  if (!verificarAssinatura(req,id,secret)) {
     console.warn("Webhook de teste rejeitado na verificação", {
       assinaturaPresente: Boolean(req.headers.get("x-signature")),
       identificadorDaRequisicaoPresente: Boolean(req.headers.get("x-request-id")),
@@ -178,18 +189,18 @@ async function webhook(req, s, fetcher) {
   }
   const event = await req.json().catch(() => null);
   if (event?.type !== "payment" || String(event?.data?.id) !== id) return new Response(null,{status:200});
-  const payment = await getJSON(fetcher, mp + "/v1/payments/" + id, {headers:{Authorization:"Bearer " + s.env.MP_ACCESS_TOKEN}});
+  const payment = await getJSON(fetcher, mp + "/v1/payments/" + id, {headers:{Authorization:"Bearer " + token}});
   if (!uuid.test(payment.external_reference || "")) {
     console.warn("Pagamento sem referência de pedido reconhecida");
     return new Response(null,{status:200});
   }
-  const [order] = await table(s,fetcher,"studio_orders?"+qs({id:"eq."+payment.external_reference,mode:"eq.sandbox",select:"id,amount_cents"}));
-  const record = order && conciliarPagamento(payment,order,s.env.MP_COLLECTOR_ID,id);
+  const [order] = await table(s,fetcher,"studio_orders?"+qs({id:"eq."+payment.external_reference,mode:"eq."+mode,select:"id,amount_cents"}));
+  const record = order && conciliarPagamento(payment,order,collector,id,live);
   if (record) await table(s,fetcher,"rpc/studio_record_payment",asJSON(record));
   else console.warn("Pagamento não conciliado", {
     pedidoEncontrado: Boolean(order),
     sandbox: payment.live_mode === false,
-    vendedorConfere: String(payment.collector_id) === s.env.MP_COLLECTOR_ID,
+    vendedorConfere: String(payment.collector_id) === collector,
     identificadorConfere: String(payment.id) === id,
     moedaConfere: payment.currency_id === "BRL",
     valorConfere: Boolean(order && Math.round(Number(payment.transaction_amount) * 100) === order.amount_cents),
@@ -202,7 +213,7 @@ export function createPortal(env = process.env, fetcher = fetch) {
   return async function handle(req) {
     const route = new URL(req.url).pathname;
     const s = settings(env);
-    const methods = {"/api/config":"GET","/api/conta":"GET","/api/checkout":"POST","/api/mp-webhook":"POST"};
+    const methods = {"/api/config":"GET","/api/conta":"GET","/api/checkout":"POST","/api/mp-webhook":"POST","/api/mp-webhook-producao":"POST"};
     if (!Object.hasOwn(methods,route)) return json({erro:"Página não encontrada."},404);
     if (req.method !== methods[route]) return json({erro:"Método não permitido."},405);
     if (route === "/api/config") return json({
@@ -212,11 +223,12 @@ export function createPortal(env = process.env, fetcher = fetch) {
     });
     if (!s.authReady) return json({erro:"O portal piloto ainda não foi configurado."},503);
     try {
-      if (route === "/api/mp-webhook") return await webhook(req,s,fetcher);
+      if (route === "/api/mp-webhook") return await webhook(req,s,fetcher,"sandbox");
+      if (route === "/api/mp-webhook-producao") return await webhook(req,s,fetcher,"production");
       const user = await verifiedUser(req,s,fetcher);
       if (!user) return json({erro:"Entre com uma conta de e-mail confirmado."},401);
       if (route === "/api/checkout") return await createCheckout(req,s,fetcher,user);
-      return json({ email:user.email, acesso:await access(user,s,fetcher), checkout:s.checkout });
+      return json({ email:user.email, acesso:await access(user,s,fetcher), checkout:s.checkout, checkoutMode:s.mode });
     } catch {
       return json({erro:"Serviço indisponível no momento. Tente novamente."},502);
     }

@@ -53,7 +53,7 @@ function renderizar() {
   const { acesso, checkout } = conta;
   const codigo = codigoSelecionado();
   const pendente = demo && conta.pagamentoPendente?.plano === codigo;
-  $("estado").textContent = acesso ? (demo ? "Acesso de teste liberado" : acesso.tipo === "convite" ? "Acesso por convite" : "Pagamento de teste confirmado")
+  $("estado").textContent = acesso ? (demo ? "Acesso de teste liberado" : acesso.tipo === "convite" ? "Acesso por convite" : acesso.tipo === "pagamento" ? "Pagamento confirmado" : "Pagamento de teste confirmado")
     : pendente ? "Pagamento pendente · acesso aguardando confirmação" : "Acesso aguardando liberação";
   $("validade").textContent = acesso?.ate
     ? "Válido até " + date.format(new Date(acesso.ate)) + "."
@@ -64,7 +64,8 @@ function renderizar() {
   $("plano-selecionado").textContent = plano && podeComprar ? plano.nome + " · " + money.format(plano.centavos / 100) : "";
   $("checkout").hidden = !plano || !podeComprar || !checkout;
   $("demo-pagamentos").hidden = !demo || !plano || !podeComprar || pendente;
-  $("checkout").textContent = demo ? (pendente ? "Simular aprovação" : "Simular pagamento") : "Pagar com Pix ou cartão · teste";
+  $("checkout").textContent = demo ? (pendente ? "Simular aprovação" : "Simular pagamento")
+    : conta.checkoutMode === "production" ? "Pagar com Pix ou cartão" : "Pagar com Pix ou cartão · teste";
 }
 
 function abrir(metodo = "entrar") {
@@ -195,13 +196,14 @@ async function iniciar() {
     if (retornoDaConta && !conta) msg("Não foi possível confirmar a sessão. Solicite outro link ou entre com Google.");
     if (voltouDoCheckout) {
       history.replaceState(null, "", "/");
-      for (let tentativa = 0; tentativa < 7 && conta && !conta.acesso && conta.checkout; tentativa++) {
+      const confirmado = () => ["pagamento", "teste"].includes(conta?.acesso?.tipo);
+      for (let tentativa = 0; tentativa < 7 && conta?.checkout && !confirmado(); tentativa++) {
         msg("Aguardando confirmação do pagamento. Você pode verificar o acesso a qualquer momento.");
         await new Promise(resolve => setTimeout(resolve, 4500));
         if (!dialog.open) break;
         await atualizar();
       }
-      if (conta?.acesso) msg("Pagamento de teste confirmado. Seu acesso está liberado.");
+      if (confirmado()) msg("Pagamento confirmado. Seu acesso está liberado.");
     }
   } catch {
     if (dialog.open) msg("O portal não respondeu. Tente novamente mais tarde.");
