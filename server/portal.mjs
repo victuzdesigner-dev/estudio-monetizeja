@@ -38,7 +38,8 @@ function settings(env) {
     const collector = live ? env.MP_PROD_COLLECTOR_ID : env.MP_COLLECTOR_ID;
     const secret = live ? env.MP_PROD_WEBHOOK_SECRET : env.MP_WEBHOOK_SECRET;
     const validToken = (live ? /^APP_USR-/ : /^(TEST|APP_USR)-/).test(token || "");
-    return { mode, live, token, collector, secret, ready: Boolean(authReady && origin && validToken && digits.test(collector || "") && secret) };
+    const validCollector = live && !collector || digits.test(collector || "");
+    return { mode, live, token, collector, secret, ready: Boolean(authReady && origin && validToken && validCollector && secret) };
   };
   const checkout = env.CHECKOUT_MODE === mode && payment(mode).ready;
   return { authReady, origin, SUPABASE_URL, publishable, service, checkout, mode, payment };
@@ -175,7 +176,7 @@ export function conciliarPagamento(payment, order, collector, id, live = false) 
 }
 
 async function webhook(req, s, fetcher, mode) {
-  const { ready, live, token, collector, secret } = s.payment(mode);
+  const { ready, live, token, collector: configuredCollector, secret } = s.payment(mode);
   if (!ready) return json({ erro:"Notificações ainda não configuradas." },503);
   const url = new URL(req.url);
   const id = url.searchParams.get("data.id") || "";
@@ -195,6 +196,12 @@ async function webhook(req, s, fetcher, mode) {
     return new Response(null,{status:200});
   }
   const [order] = await table(s,fetcher,"studio_orders?"+qs({id:"eq."+payment.external_reference,mode:"eq."+mode,select:"id,amount_cents"}));
+  let collector = configuredCollector;
+  if (order && live && !collector) {
+    const seller = await getJSON(fetcher, mp + "/users/me", {headers:{Authorization:"Bearer " + token}});
+    collector = String(seller?.id ?? "");
+    if (!digits.test(collector)) return json({ erro:"Conta vendedora indisponível." },503);
+  }
   const record = order && conciliarPagamento(payment,order,collector,id,live);
   if (record) await table(s,fetcher,"rpc/studio_record_payment",asJSON(record));
   else console.warn("Pagamento não conciliado", {

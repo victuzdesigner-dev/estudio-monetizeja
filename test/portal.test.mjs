@@ -137,8 +137,13 @@ test("produção concilia exclusivamente pagamentos reais com o pedido e a chave
   });
   const writes = [];
   let live = false;
+  let sellerId = 8899;
   const app = createPortal({...env,CHECKOUT_MODE:"off",MP_PROD_ACCESS_TOKEN:prodToken,
-    MP_PROD_COLLECTOR_ID:"9944",MP_PROD_WEBHOOK_SECRET:prodSecret}, async (url,opts) => {
+    MP_PROD_WEBHOOK_SECRET:prodSecret}, async (url,opts) => {
+    if (url === "https://api.mercadopago.com/users/me") {
+      assert.equal(opts.headers.Authorization,"Bearer "+prodToken);
+      return mock({id:sellerId});
+    }
     if (url.includes("/v1/payments/")) {
       assert.equal(opts.headers.Authorization,"Bearer "+prodToken);
       return mock({...payment,live_mode:live});
@@ -151,6 +156,9 @@ test("produção concilia exclusivamente pagamentos reais com o pedido e a chave
   assert.equal((await app(request(prodSecret))).status,200);
   assert.equal(writes.length,0);
   live = true;
+  assert.equal((await app(request(prodSecret))).status,200);
+  assert.equal(writes.length,0);
+  sellerId = 9944;
   assert.equal((await app(request(prodSecret))).status,200);
   assert.equal(writes[0].p_status,"approved");
 });
