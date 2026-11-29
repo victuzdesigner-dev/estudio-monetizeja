@@ -216,11 +216,39 @@ async function webhook(req, s, fetcher, mode) {
   return new Response(null,{status:200});
 }
 
+async function criarRoteiro(req, s, fetcher, user) {
+  if (!await access(user, s, fetcher)) return json({erro:"Sua conta precisa de acesso ao Estúdio."},403);
+  const chave = req.headers.get("x-gemini-key") || "";
+  const raw = await req.text();
+  if (raw.length > 16000) return json({erro:"A ideia ultrapassa o limite de tamanho."},413);
+  let entrada;
+  try { entrada = JSON.parse(raw); } catch { return json({erro:"Envie uma ideia e a quantidade de cenas."},400); }
+  const ideia = typeof entrada?.ideia === "string" ? entrada.ideia.trim() : "";
+  const cenas = entrada?.cenas;
+  if (!ideia || ideia.length > 2500 || !Number.isInteger(cenas) || cenas < 1 || cenas > 10 || !/^[\w-]{20,200}$/.test(chave)) {
+    return json({erro:"Confira a ideia, o número de cenas e a chave da API Gemini."},400);
+  }
+  const resposta = await fetcher("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent", {
+    ...asJSON({
+      systemInstruction:{parts:[{text:"Escreva uma novelinha em português brasileiro. Entregue título, sinopse, ficha visual dos personagens, cenas numeradas e uma legenda curta para postagem. Cada cena deve ter falas e um prompt independente para o Google Flow com ambiente, aparência consistente dos personagens, enquadramento, movimento e ação. Escreva em texto simples."}]},
+      contents:[{parts:[{text:`Quantidade de cenas: ${cenas}\nIdeia: ${ideia}`}]}],
+      generationConfig:{maxOutputTokens:3600, thinkingConfig:{thinkingBudget:0}},
+    }, "POST", {"x-goog-api-key":chave}),
+    signal:AbortSignal.timeout(22000),
+  });
+  if (resposta.status === 429) return json({erro:"O Gemini atingiu a cota desta chave. Confira o limite no Google AI Studio."},429);
+  if ([400,401,403].includes(resposta.status)) return json({erro:"O Gemini recusou a solicitação. Confira a chave e as permissões no Google AI Studio."},422);
+  if (!resposta.ok) return json({erro:"O Gemini está indisponível. Tente novamente em instantes."},502);
+  const dados = await resposta.json();
+  const roteiro = (dados.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("\n").trim();
+  return roteiro ? json({roteiro}) : json({erro:"O Gemini não devolveu um roteiro. Tente reformular a ideia."},422);
+}
+
 export function createPortal(env = process.env, fetcher = fetch) {
   return async function handle(req) {
     const route = new URL(req.url).pathname;
     const s = settings(env);
-    const methods = {"/api/config":"GET","/api/conta":"GET","/api/checkout":"POST","/api/mp-webhook":"POST","/api/mp-webhook-producao":"POST"};
+    const methods = {"/api/config":"GET","/api/conta":"GET","/api/checkout":"POST","/api/mp-webhook":"POST","/api/mp-webhook-producao":"POST","/api/roteiro":"POST"};
     if (!Object.hasOwn(methods,route)) return json({erro:"Página não encontrada."},404);
     if (req.method !== methods[route]) return json({erro:"Método não permitido."},405);
     if (route === "/api/config") return json({
@@ -235,6 +263,7 @@ export function createPortal(env = process.env, fetcher = fetch) {
       const user = await verifiedUser(req,s,fetcher);
       if (!user) return json({erro:"Entre com uma conta de e-mail confirmado."},401);
       if (route === "/api/checkout") return await createCheckout(req,s,fetcher,user);
+      if (route === "/api/roteiro") return await criarRoteiro(req,s,fetcher,user);
       return json({ email:user.email, acesso:await access(user,s,fetcher), checkout:s.checkout, checkoutMode:s.mode });
     } catch {
       return json({erro:"Serviço indisponível no momento. Tente novamente."},502);

@@ -135,16 +135,43 @@
   </dialog>
   <dialog id="estudio-web" aria-labelledby="titulo-estudio">
     <header><h2 id="titulo-estudio">Estúdio de Cortes</h2><button type="button" id="fechar-estudio">Voltar à conta</button></header>
+    <nav class="intervalo-corte" aria-label="Ferramentas do Estúdio">
+      <button type="button" id="aba-cortes" aria-pressed="true">Cortes</button>
+      <button type="button" id="aba-criacao" aria-pressed="false">Criar novelinha</button>
+      <button type="button" id="aba-descobrir" aria-pressed="false">Descobrir</button>
+    </nav>
     <form id="form-corte">
       <label>Vídeo do seu dispositivo <input id="arquivo-corte" type="file" accept="video/*" required></label>
       <video id="previa-corte" controls playsinline preload="metadata" hidden></video>
+      <label>Modo <select id="modo-corte"><option value="trecho">Selecionar trecho</option><option value="lote">Dividir por duração</option><option value="inteiro">Vídeo inteiro</option></select></label>
+      <label id="campo-duracao" hidden>Duração por corte em segundos <input id="duracao-corte" type="number" min="1" value="30" step="any"></label>
+      <label id="campo-texto-corte">Texto de abertura opcional <input id="texto-corte" type="text" maxlength="56" placeholder="Aparece nos primeiros 3 segundos"></label>
       <div class="intervalo-corte">
         <label>Início em segundos <input id="inicio-corte" type="number" min="0" value="0" step="any" required></label>
         <label>Fim em segundos <input id="fim-corte" type="number" min="0" step="any" required></label>
       </div>
       <button type="submit" id="gerar-corte">Gerar corte</button>
-      <a id="baixar-corte" hidden>Baixar corte</a>
       <p id="status-corte" role="status"></p>
+      <ul id="lista-cortes" aria-label="Vídeos para publicar"></ul>
+    </form>
+    <form id="form-criacao" hidden>
+      <label>Ideia para a novelinha <textarea id="ideia-novelinha" required maxlength="2500" rows="3" placeholder="Descreva os personagens, o gênero e o que acontece"></textarea></label>
+      <label>Quantidade de cenas <input id="cenas-novelinha" type="number" min="1" max="10" value="5" required></label>
+      <label>Chave da API Gemini <input id="chave-gemini" type="password" autocomplete="off" required maxlength="200"></label>
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Obter chave no Google AI Studio</a>
+      <button type="submit" id="gerar-roteiro">Gerar roteiro e prompts</button>
+      <p id="status-criacao" role="status"></p>
+      <div id="resultado-criacao" hidden>
+        <label>Roteiro e prompts para o Flow <textarea id="roteiro-novelinha" rows="9"></textarea></label>
+        <button type="button" id="copiar-roteiro">Copiar roteiro e prompts</button>
+        <a href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener noreferrer">Abrir Google Flow para gerar as cenas</a>
+      </div>
+    </form>
+    <form id="form-descobrir" hidden>
+      <label>Nicho <input id="nicho-estudio" required maxlength="80" list="nichos-estudio" placeholder="Escolha ou digite um nicho"></label>
+      <datalist id="nichos-estudio"><option value="Comida"><option value="Fruta"><option value="Novelinhas"><option value="Games"></datalist>
+      <label>Rede <select id="rede-estudio"><option value="facebook">Facebook</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option></select></label>
+      <button type="submit">Pesquisar na rede</button>
     </form>
   </dialog>
   <script type="module" src="/src/portal.js"></script>

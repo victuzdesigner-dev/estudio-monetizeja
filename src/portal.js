@@ -119,6 +119,12 @@ function entrarNoEstudio() {
   abrirEstudio(() => abrir(), async () => {
     await atualizar();
     return Boolean(conta?.acesso);
+  }, async (dados, chave, signal) => {
+    if (demo) throw new Error("Entre no portal online para gerar com o Gemini.");
+    return autenticado("/api/roteiro", {
+      method:"POST", headers:{"Content-Type":"application/json", "x-gemini-key":chave},
+      body:JSON.stringify(dados), signal,
+    });
   });
 }
 $("abrir-estudio").onclick = entrarNoEstudio;

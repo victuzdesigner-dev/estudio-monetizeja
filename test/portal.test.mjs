@@ -52,6 +52,28 @@ test("convite pertence ao endereço confirmado", async () => {
   });
   assert.deepEqual((await (await app(get("/api/conta",signedUser))).json()).acesso,{tipo:"convite",ate:null});
 });
+test("roteiro usa a chave do cliente somente no Gemini e exige acesso ao estúdio", async () => {
+  let liberado = false;
+  let chamadas = 0;
+  const chave = "gemini-chave-ficticia-para-teste";
+  const app = createPortal(env, async (url, opts) => {
+    if (url.includes("/auth/v1/user")) return newUser(true);
+    if (url.includes("studio_invites")) return mock(liberado ? [{expires_at:null}] : []);
+    if (url.includes("studio_orders")) return mock([]);
+    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent");
+    assert.equal(opts.headers["x-goog-api-key"], chave);
+    assert.equal(opts.headers.Authorization, undefined);
+    assert.match(JSON.parse(opts.body).contents[0].parts[0].text, /Quantidade de cenas: 3/);
+    chamadas++;
+    return mock({candidates:[{content:{parts:[{text:"Cena 1"}]}}]});
+  });
+  const enviar = cenas => app(post("/api/roteiro", {ideia:"Uma história de família", cenas}, {...signedUser,"x-gemini-key":chave}));
+  assert.equal((await enviar(3)).status, 403);
+  liberado = true;
+  assert.equal((await enviar(11)).status, 400);
+  assert.deepEqual(await (await enviar(3)).json(), {roteiro:"Cena 1"});
+  assert.equal(chamadas, 1);
+});
 test("preço vem do servidor e somente link sandbox pode ser entregue", async () => {
   let pref;
   const app=createPortal(env,async (u,opts)=>{
