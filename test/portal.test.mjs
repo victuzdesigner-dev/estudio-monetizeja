@@ -56,6 +56,7 @@ test("roteiro usa a chave do Estúdio, exige acesso e respeita a cota", async ()
   let liberado = false;
   let cota = "ok";
   let chamadas = 0;
+  const modelos = [];
   const chave = "gemini.chave-ficticia+para/teste=";
   const projeto = {titulo:"Família",sinopse:"Uma história curta",legenda:"Parte 1",cenas:Array.from({length:3},() => ({titulo:"Cena",falas:"Oi",imagem:"Retrato",video:"Movimento"}))};
   const app = createPortal({...env,STUDIO_GEMINI_API_KEY:` ${chave}\n`}, async (url, opts) => {
@@ -66,11 +67,12 @@ test("roteiro usa a chave do Estúdio, exige acesso e respeita a cota", async ()
       assert.deepEqual(JSON.parse(opts.body),{p_account:userId,p_kind:"script"});
       return mock(cota);
     }
-    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent");
     assert.equal(opts.headers["x-goog-api-key"], chave);
     assert.equal(opts.headers.Authorization, undefined);
     assert.match(JSON.parse(opts.body).contents[0].parts[0].text, /Quantidade de cenas: 3/);
     chamadas++;
+    modelos.push(new URL(url).pathname.split("/").at(-1));
+    if (chamadas === 1) return Response.json({error:{status:"NOT_FOUND"}}, {status:404});
     return mock({candidates:[{content:{parts:[{text:JSON.stringify(projeto)}]}}]});
   });
   const enviar = cenas => app(post("/api/roteiro", {ideia:"Uma história de família", cenas}, {...signedUser,"x-gemini-key":"ignorar-chave-do-cliente"}));
@@ -81,7 +83,7 @@ test("roteiro usa a chave do Estúdio, exige acesso e respeita a cota", async ()
   assert.equal((await enviar(3)).status, 429);
   cota = "ok";
   assert.deepEqual(await (await enviar(3)).json(), {projeto});
-  assert.equal(chamadas, 1);
+  assert.deepEqual(modelos,["gemini-3.5-flash-lite:generateContent","gemini-3.1-flash-lite:generateContent"]);
 });
 test("vídeo exige confirmação de custo e recupera o MP4 sem transmitir a chave ao armazenamento", async () => {
   const chave = "gemini-chave-ficticia-para-video";

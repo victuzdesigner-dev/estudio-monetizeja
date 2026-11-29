@@ -239,17 +239,20 @@ async function criarRoteiro(req, s, fetcher, user, segredo, imagem = false) {
       ...asJSON({contents:[{parts:[{text:ideia}]}],generationConfig:{responseModalities:["IMAGE"],imageConfig:{aspectRatio:"9:16"}}},"POST",{"x-goog-api-key":chave}),
       signal:AbortSignal.timeout(40000),
     });
-    if (!resposta.ok) return json({erro:"O serviço de imagens do Estúdio não conseguiu gerar esta cena."}, resposta.status === 429 ? 429 : 422);
+    if (!resposta.ok) {
+      console.warn("Gemini recusou a geração", {etapa:"imagem", modelo:"gemini-3.1-flash-lite-image", status:resposta.status});
+      return falhaCriacao(resposta.status, "imagem");
+    }
     const dados = await resposta.json();
     const img = dados.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData;
     if (!img || !/^image\/(jpeg|png|webp)$/.test(img.mimeType)) return json({erro:"O Gemini não devolveu uma imagem para esta cena."},422);
     return new Response(Buffer.from(img.data,"base64"),{headers:{"Content-Type":img.mimeType,"Cache-Control":"no-store"}});
   }
-  const resposta = await fetcher("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent", {
+  const pedido = {
     ...asJSON({
       systemInstruction:{parts:[{text:"Escreva uma novelinha em português brasileiro. Cada cena tem falas, um prompt detalhado para uma imagem vertical e um prompt independente para animar a cena no Google Flow. Repita a aparência visual dos personagens em cada prompt de imagem. Respeite a quantidade solicitada."}]},
       contents:[{parts:[{text:`Quantidade de cenas: ${cenas}\nIdeia: ${ideia}`}]}],
-      generationConfig:{maxOutputTokens:4800, thinkingConfig:{thinkingBudget:0}, responseMimeType:"application/json", responseSchema:{
+      generationConfig:{maxOutputTokens:4800, responseMimeType:"application/json", responseSchema:{
         type:"OBJECT", required:["titulo","sinopse","legenda","cenas"], properties:{
           titulo:{type:"STRING"}, sinopse:{type:"STRING"}, legenda:{type:"STRING"},
           cenas:{type:"ARRAY", minItems:cenas, maxItems:cenas, items:{type:"OBJECT", required:["titulo","falas","imagem","video"], properties:{
@@ -258,11 +261,21 @@ async function criarRoteiro(req, s, fetcher, user, segredo, imagem = false) {
         },
       }},
     }, "POST", {"x-goog-api-key":chave}),
-    signal:AbortSignal.timeout(22000),
-  });
-  if (resposta.status === 429) return json({erro:"O serviço de roteiro do Estúdio está com a cota temporariamente ocupada."},429);
-  if ([400,401,403].includes(resposta.status)) return json({erro:"O serviço de roteiro do Estúdio recusou a solicitação."},422);
-  if (!resposta.ok) return json({erro:"O Gemini está indisponível. Tente novamente em instantes."},502);
+    signal:AbortSignal.timeout(40000),
+  };
+  let modelo = "gemini-3.5-flash-lite";
+  const gerar = id => fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${id}:generateContent`, pedido);
+  let resposta = await gerar(modelo);
+  if (resposta.status === 404 || resposta.status === 503) {
+    console.warn("Gemini recusou a geração", {etapa:"roteiro", modelo, status:resposta.status});
+    await resposta.body?.cancel();
+    modelo = "gemini-3.1-flash-lite";
+    resposta = await gerar(modelo);
+  }
+  if (!resposta.ok) {
+    console.warn("Gemini recusou a geração", {etapa:"roteiro", modelo, status:resposta.status});
+    return falhaCriacao(resposta.status, "roteiro");
+  }
   const dados = await resposta.json();
   const roteiro = (dados.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("\n").trim();
   let projeto;
@@ -271,6 +284,15 @@ async function criarRoteiro(req, s, fetcher, user, segredo, imagem = false) {
     return json({erro:"O Gemini não devolveu todas as cenas. Tente novamente."},422);
   }
   return json({projeto});
+}
+
+function falhaCriacao(status, etapa) {
+  if (status === 429) return json({erro:`O Gemini atingiu a cota de ${etapa} do Estúdio.`},429);
+  if (status === 402) return json({erro:`O Google exige faturamento ativo para gerar ${etapa}.`},422);
+  if (status === 401 || status === 403) return json({erro:`O Google recusou o acesso do Estúdio à geração de ${etapa}. Confira a chave e as permissões do projeto.`},422);
+  if (status === 404) return json({erro:`O modelo de ${etapa} não está disponível no projeto Gemini do Estúdio.`},422);
+  if (status === 400) return json({erro:`O Gemini rejeitou os parâmetros de ${etapa}.`},422);
+  return json({erro:`O Gemini falhou ao gerar ${etapa} (HTTP ${status}).`},502);
 }
 
 async function descobrir(req, env, fetcher) {
