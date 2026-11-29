@@ -1,6 +1,6 @@
 # Estudio MonetizeJá
 
-Portal piloto para cadastro, autenticação e controle de acesso. A Netlify serve a interface e as funções do portal. O Supabase gerencia contas e autorizações. O Mercado Pago pode confirmar pagamentos de teste em um checkout hospedado.
+O Estúdio abre no navegador depois de verificar o e-mail da conta no Supabase. Os planos públicos direcionam ao WhatsApp para atendimento e liberação manual. Os clipes e o status de publicação ficam no armazenamento do navegador, separados pelo e-mail da conta.
 
 ## Configurar o portal
 
@@ -8,11 +8,13 @@ Portal piloto para cadastro, autenticação e controle de acesso. A Netlify serv
 2. No Supabase, crie um projeto e aplique `supabase/001_portal.sql` seguido de `supabase/002_planos.sql` pelo SQL Editor. Se você já instalou o piloto anterior, aplique apenas `002_planos.sql`. Em Authentication, configure o endereço público do portal como Site URL e inclua esse mesmo endereço na lista de redirecionamentos permitidos. Para enviar links a usuários externos, configure o SMTP do projeto.
 3. Para login com Google, crie um cliente OAuth para aplicação web no Google Cloud. Cadastre como URI de redirecionamento o callback exibido na configuração do provedor Google do Supabase. Adicione o ID e o segredo do cliente nessa configuração.
 4. Na Netlify, abra Project configuration → Environment variables no projeto e configure as variáveis de `.env.example`. Use a chave publicável do Supabase em `SUPABASE_PUBLISHABLE_KEY` e a chave secreta do servidor em `SUPABASE_SERVICE_ROLE_KEY`. Marque a chave privada como segredos e use o domínio final sem barra ao final em `PORTAL_ORIGIN`.
-5. Deixe `CHECKOUT_MODE=off` para validar primeiro os logins e os convites. Faça um novo deploy após configurar as variáveis.
+5. Use `CHECKOUT_MODE=off` em uma nova instalação com venda manual. Faça um novo deploy após configurar as variáveis.
 
 ## Liberar um e-mail
 
-No SQL Editor do Supabase, inclua o e-mail que a pessoa usará para entrar. Use `null` apenas para um acesso sem data de expiração.
+No Supabase, abra Table Editor e selecione `studio_invites`. Clique em Insert row e informe o e-mail em letras minúsculas. Preencha `expires_at` com data e horário de vencimento do plano mensal ou deixe `null` para o vitalício. Para renovar, edite a linha existente. O cliente entra no Estúdio com a conta Google desse mesmo e-mail.
+
+O SQL Editor também permite inserir ou atualizar o acesso com data de vencimento calculada automaticamente.
 
 ```sql
 insert into public.studio_invites (email, expires_at)
@@ -51,7 +53,7 @@ npm run build
 npm run preview:local
 ```
 
-Acesse `http://127.0.0.1:5056`, escolha um plano, entre com a conta de teste e escolha Pix ou cartão. Clique em Simular pagamento para ver a etapa pendente e em Simular aprovação para liberar o acesso. Na área Minha conta, clique em Sair da conta para voltar a testar como visitante. A demonstração usa armazenamento da aba e não chama o Supabase nem o Mercado Pago.
+Acesse `http://127.0.0.1:5056` e entre com a conta de demonstração para abrir a área de Clipes. A demonstração usa armazenamento da aba e não chama o Supabase nem o Mercado Pago.
 
 - [Funções da Netlify](https://docs.netlify.com/build/functions/api/)
 - [Login com Google no Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)

@@ -1,6 +1,7 @@
 import { configurarCriacao, configurarDescoberta } from "./criacao.js";
 import { configurarMontagem } from "./montagem.js";
 import { configurarPrompts } from "./video-prompts.js";
+import { abrirBiblioteca } from "./biblioteca.js";
 
 const $ = id => document.getElementById(id);
 const estudio = $("estudio-web");
@@ -9,35 +10,11 @@ const inicio = $("inicio-corte");
 const fim = $("fim-corte");
 const arquivo = $("arquivo-corte");
 const status = $("status-corte");
-const lista = $("lista-cortes");
 const modo = $("modo-corte");
 const duracao = $("duracao-corte");
-const resultados = [];
 let fonte;
 let tarefa;
 
-function limparResultados() {
-  resultados.splice(0).forEach(url => URL.revokeObjectURL(url));
-  lista.replaceChildren();
-  $("cortes-resultados").hidden = true;
-}
-
-function adicionarResultado(blob, nome) {
-  const item = document.createElement("li");
-  const link = document.createElement("a");
-  const label = document.createElement("label");
-  const check = document.createElement("input");
-  check.type = "checkbox";
-  label.append(check, " Publicado");
-  const url = URL.createObjectURL(blob);
-  resultados.push(url);
-  link.href = url;
-  link.download = nome;
-  link.textContent = `Baixar ${nome}`;
-  item.append(link, label);
-  lista.append(item);
-  $("cortes-resultados").hidden = false;
-}
 
 async function gravar(video, tipo, ate, signal, texto) {
   const stream = video.captureStream();
@@ -103,8 +80,9 @@ async function gravar(video, tipo, ate, signal, texto) {
   }
 }
 
-export function abrirEstudio(voltar, verificarAcesso, requisitar) {
+export function abrirEstudio(conta, voltar, verificarAcesso, requisitar) {
   const sessao = new AbortController();
+  const adicionarResultado = abrirBiblioteca(conta,sessao.signal);
   const corte = $("form-corte");
   const criacao = $("form-criacao");
   const descobrir = $("form-descobrir");
@@ -118,6 +96,7 @@ export function abrirEstudio(voltar, verificarAcesso, requisitar) {
         painel.hidden = painel !== form;
         $(aba).setAttribute("aria-pressed", String(painel === form));
       }
+      $("titulo-estudio").textContent = $(id).textContent;
     };
   }
   const importarVideos = configurarMontagem(verificarAcesso, sessao.signal);
@@ -138,8 +117,7 @@ export function abrirEstudio(voltar, verificarAcesso, requisitar) {
   };
   modo.onchange = atualizarModo;
   atualizarModo();
-  $("fechar-estudio").onclick = () => estudio.close();
-  estudio.onclose = () => {
+  $("fechar-estudio").onclick = () => {
     sessao.abort();
     tarefa?.abort();
     previa.pause();
@@ -150,7 +128,6 @@ export function abrirEstudio(voltar, verificarAcesso, requisitar) {
     $("quantidade-videos").hidden = true;
     if (fonte) URL.revokeObjectURL(fonte);
     fonte = undefined;
-    limparResultados();
     corte.reset();
     criacao.reset();
     descobrir.reset();
@@ -158,6 +135,8 @@ export function abrirEstudio(voltar, verificarAcesso, requisitar) {
     $("gerar-roteiro").disabled = false;
     $("status-criacao").textContent = "";
     status.textContent = "";
+    estudio.hidden = true;
+    $("portal-publico").hidden = false;
     voltar();
   };
   previa.onloadedmetadata = () => {
@@ -275,5 +254,9 @@ export function abrirEstudio(voltar, verificarAcesso, requisitar) {
       previa.controls = true;
     }
   };
-  estudio.showModal();
+  $("titulo-estudio").textContent = "Clipes";
+  $("portal-publico").hidden = true;
+  estudio.hidden = false;
+  window.scrollTo(0,0);
+  $("titulo-estudio").focus({preventScroll:true});
 }
