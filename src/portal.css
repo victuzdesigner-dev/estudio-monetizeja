@@ -201,6 +201,33 @@ input{min-height:42px;padding:8px 11px;background:#110f0d;border:1px solid #6345
 .guia-painel { margin-top: 1rem; }
 .guia-painel ol { margin: .6rem 0 0; padding-left: 1.25rem; }
 .guia-painel li + li { margin-top: .4rem; }
+.beneficios-clipes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin-top: 1rem; }
+.clip-passos { display: grid; gap: .55rem; list-style: none; margin: 0; padding: 0; }
+.clip-passos li { display: flex; align-items: center; gap: .65rem; padding: .65rem; border: 1px solid #48312a; border-radius: 9px; background: #2a211d; }
+.clip-passos li > span { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; border-radius: 7px; color: var(--orange-hi); background: #48271d; }
+.clip-passos strong, .clip-passos small { display: block; }
+.clip-passos small { margin-top: .15rem; color: var(--muted); }
+#painel-conta { width: min(780px,calc(100% - 30px)); border-radius: 22px; }
+#painel-conta[open] { display: grid; grid-template-columns: minmax(200px,.85fr) minmax(0,1.15fr); }
+.conta-visual { min-height: 380px; background: linear-gradient(180deg,#1d0e150f,#20100baa),url('/exemplo-corte.webp') center 46% / cover; }
+#painel-conta .dialog-inner { padding: clamp(1.2rem,4vw,2.15rem); }
+.conta-marca { display: flex; align-items: center; gap: .65rem; margin-bottom: 1.2rem; font-size: 1.02rem; }
+.conta-marca img { border-radius: 10px; }
+#painel-conta h2 { font-size: clamp(1.45rem,4vw,2rem); }
+#painel-conta #entrar { margin-top: 1.05rem; }
+#painel-conta #email-form { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .85rem; }
+#painel-conta #email-form label { font-size: .87rem; color: var(--muted); }
+.guia-icon { display: inline-grid; place-items: center; min-width: 2rem; height: 2rem; margin-right: .35rem; border-radius: 8px; background: #422619; color: var(--orange-hi); }
+.guia-grade .guia-cartao:nth-child(n+3) { border-top: 2px solid #71442e; }
+.trends-hero { min-height: clamp(180px,25vw,270px); }
+.trends-grade { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,290px),1fr)); gap: 1rem; }
+.trend-cartao { display: grid; gap: .7rem; align-content: start; padding: 1.2rem; border-radius: 15px; border: 1px solid var(--studio-line); background: var(--studio-panel); }
+.trend-cartao span { color: var(--orange-hi); font-size: .8rem; }
+.trend-cartao p { color: var(--studio-muted); line-height: 1.5; }
+@media (max-width: 650px) {
+  .beneficios-clipes, #painel-conta[open] { grid-template-columns: minmax(0,1fr); }
+  .conta-visual { display: none; }
+}
 @media (max-width: 620px) { .guia-grade { grid-template-columns: minmax(0,1fr); } }
 #lista-cortes label { display: flex; align-items: center; }
 #resultado-criacao { display: grid; gap: .9rem; }

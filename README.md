@@ -34,6 +34,8 @@ O portal do piloto usa autenticação do Supabase, processamento de clipes e o g
 
 ## Desenvolvimento
 
+A aba **Trends e vídeos da semana** usa uma seleção editorial. Edite `src/trends.json` para incluir ou trocar as referências. Cada entrada tem plataforma, categoria, título, dica e URL pública. Faça um novo deploy para publicar a seleção.
+
 ```sh
 npm ci
 npm test

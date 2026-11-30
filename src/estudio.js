@@ -1,5 +1,6 @@
 import { abrirBiblioteca } from "./biblioteca.js";
 import { cortarArquivo } from "./corte-arquivo.js";
+import trends from "./trends.json";
 
 const $ = id => document.getElementById(id);
 const estudio = $("estudio-web");
@@ -8,7 +9,7 @@ export function abrirEstudio(conta, voltar, requisitar) {
   const sessao = new AbortController();
   const {signal} = sessao;
   const adicionar = abrirBiblioteca(conta,signal);
-  const abas = [["aba-cortes", "painel-clipes"], ["aba-monetizar", "guia-monetizar"]];
+  const abas = [["aba-cortes", "painel-clipes"], ["aba-monetizar", "guia-monetizar"], ["aba-trends", "painel-trends"]];
   const selecionar = id => {
     for (const [aba,painel] of abas) {
       $(painel).hidden = aba !== id;
@@ -18,6 +19,7 @@ export function abrirEstudio(conta, voltar, requisitar) {
   };
   abas.forEach(([id]) => { $(id).onclick = () => selecionar(id); });
   configurarClipes(requisitar,adicionar,signal);
+  renderizarTrends();
 
   $("fechar-estudio").onclick = () => {
     sessao.abort();
@@ -32,10 +34,31 @@ export function abrirEstudio(conta, voltar, requisitar) {
   $("titulo-estudio").focus({preventScroll:true});
 }
 
+function renderizarTrends() {
+  const lista = $("lista-trends");
+  lista.replaceChildren();
+  for (const {plataforma,categoria,titulo,dica,url} of trends) {
+    const cartao = document.createElement("article");
+    cartao.className = "trend-cartao";
+    const grupo = document.createElement("span");
+    grupo.textContent = `${plataforma} · ${categoria}`;
+    const nome = document.createElement("h3");
+    nome.textContent = titulo;
+    const resumo = document.createElement("p");
+    resumo.textContent = dica;
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Assistir ao vídeo ↗";
+    cartao.append(grupo,nome,resumo,link);
+    lista.append(cartao);
+  }
+}
+
 function configurarClipes(requisitar, adicionar, signal) {
   const form = $("form-corte");
   const botao = $("gerar-corte");
-  const fechar = $("fechar-lote");
   const status = $("status-corte");
   const campo = $("link-clipe");
   const arquivo = $("arquivo-clipe");
@@ -59,10 +82,7 @@ function configurarClipes(requisitar, adicionar, signal) {
   form.onchange = salvarEstado;
   form.reset();
   salvarEstado();
-  form.hidden = true;
-  $("novo-lote").onclick = () => { form.hidden = false; (ativo() === "arquivo" ? arquivo : campo).focus(); };
-  fechar.onclick = () => { form.hidden = true; $("novo-lote").focus(); };
-  signal.addEventListener("abort",() => { status.textContent = ""; form.hidden = true; botao.disabled = false; },{once:true});
+  signal.addEventListener("abort",() => { status.textContent = ""; botao.disabled = false; },{once:true});
   form.onsubmit = async event => {
     event.preventDefault();
     if (ocupado) return;
@@ -81,7 +101,6 @@ function configurarClipes(requisitar, adicionar, signal) {
         status.textContent = "Gerando cortes no navegador. Mantenha esta aba aberta.";
         const total = await cortarArquivo(arquivo.files[0],dados.segundos,dados.maximo,signal,adicionar);
         status.textContent = `${total} arquivo(s) disponível(is) na biblioteca.`;
-        form.hidden = true;
         return;
       }
       if (!lote.id) ({id:lote.id} = await requisitar("/api/clipes-iniciar",dados,signal));
@@ -120,7 +139,6 @@ function configurarClipes(requisitar, adicionar, signal) {
       }
       status.textContent = `${resultado.arquivos.length} clipes adicionados à biblioteca.`;
       lote = undefined;
-      form.hidden = true;
     } catch (erro) {
       if (!signal.aborted) status.textContent = dados.tipo === "arquivo" ? erro.message : `${erro.message} Se você tem o vídeo, use Arquivo de vídeo para cortá-lo automaticamente.`;
     } finally {

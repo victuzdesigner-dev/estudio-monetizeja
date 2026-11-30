@@ -80,6 +80,7 @@ test("lote por link exige acesso e encaminha o identificador verificado ao servi
 
 test("preço vem do servidor e somente link sandbox pode ser entregue", async () => {
   let pref;
+  const pedidoMensal = {...order,amount_cents:500};
   const app=createPortal(env,async (u,opts)=>{
     if(u.includes("/auth/v1/user")) return newUser(true);
     if(u.endsWith("/checkout/preferences")) {
@@ -87,14 +88,14 @@ test("preço vem do servidor e somente link sandbox pode ser entregue", async ()
       return mock({sandbox_init_point:"https://sandbox.mercadopago.com.br/checkout?pref_id=fake",init_point:"https://www.mercadopago.com.br/"});
     }
     if(opts.method==="POST") return new Response(null,{status:201});
-    if(opts.method==="PATCH") return mock([{...order,...JSON.parse(opts.body)}]);
-    if(u.includes("studio_orders?") && new URL(u).searchParams.has("id")) return mock([order]);
+    if(opts.method==="PATCH") return mock([{...pedidoMensal,...JSON.parse(opts.body)}]);
+    if(u.includes("studio_orders?") && new URL(u).searchParams.has("id")) return mock([pedidoMensal]);
     return mock([]);
   });
   const r=await app(post("/api/checkout",{pedido:id,plano:"mensal",preco:1},signedUser));
   assert.equal(r.status,200);
   assert.match((await r.json()).url,/^https:\/\/sandbox\.mercadopago/);
-  assert.equal(pref.items[0].unit_price,10);
+  assert.equal(pref.items[0].unit_price,5);
   assert.equal(pref.payment_methods.installments,1);
   assert.equal(pref.external_reference,id);
   assert.equal((await app(post("/api/checkout",{pedido:id},{...signedUser,Origin:"https://outra.example"}))).status,403);
@@ -105,7 +106,7 @@ test("o vitalício usa o preço do servidor e só libera após confirmação", a
   const app = createPortal(env, async (u, opts) => {
     if (u.includes("/auth/v1/user")) return newUser(true);
     if (u.endsWith("/checkout/preferences")) {
-      assert.equal(JSON.parse(opts.body).items[0].unit_price, 24.90);
+      assert.equal(JSON.parse(opts.body).items[0].unit_price, 15);
       return mock({sandbox_init_point:"https://sandbox.mercadopago.com.br/checkout?pref_id=fake"});
     }
     if (opts.method === "POST") {
@@ -119,7 +120,7 @@ test("o vitalício usa o preço do servidor e só libera após confirmação", a
   });
   assert.equal((await app(post("/api/checkout",{pedido:id,plano:"toString"},signedUser))).status,400);
   assert.equal((await app(post("/api/checkout",{pedido:id,plano:"vitalicio",valor:1},signedUser))).status,200);
-  assert.equal(pending.amount_cents,2490);
+  assert.equal(pending.amount_cents,1500);
   assert.equal(pending.access_days,null);
   assert.equal((await (await app(get("/api/conta",signedUser))).json()).acesso,null);
   paid = true;
