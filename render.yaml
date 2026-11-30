@@ -10,3 +10,5 @@ services:
     envVars:
       - key: CLIP_WORKER_TOKEN
         sync: false
+      - key: PORTAL_ORIGIN
+        sync: false

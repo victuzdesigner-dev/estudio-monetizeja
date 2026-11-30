@@ -235,27 +235,23 @@ async function clipesPorLink(req, s, fetcher, user, env, route) {
     resposta = await fetcher(origem+"/jobs",{...opcoes,...asJSON(dados,"POST",headers)});
   } else {
     if (!/^[a-f0-9]{32}$/.test(id)) return json({erro:"Lote inválido."},400);
-    let destino = `${origem}/jobs/${id}`;
-    if (route === "/api/clipes-arquivo") {
-      const nome = query.get("nome") || "";
-      const inicio = Number(query.get("inicio") || 0);
-      if (!/^video-[1-8]-clipe-\d{1,2}\.mp4$/.test(nome) || !Number.isSafeInteger(inicio) || inicio < 0 || inicio >= 80_000_000) return json({erro:"Clipe inválido."},400);
-      destino += `/${nome}`;
-      headers.Range = `bytes=${inicio}-${inicio+2_999_999}`;
-      resposta = await fetcher(destino,opcoes);
-      const faixa = resposta.headers.get("content-range");
-      const info = faixa?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
-      if (resposta.status === 206 && info && Number(info[1]) === inicio && Number(info[2])-inicio < 3_000_000 && Number(info[3]) <= 80_000_000) {
-        return new Response(resposta.body,{status:206,headers:{"Content-Type":"video/mp4","Cache-Control":"no-store","Content-Range":faixa}});
-      }
-      if (resposta.status === 404) return json({erro:"Clipe indisponível ou expirado."},404);
-      return json({erro:"O servidor de clipes devolveu um arquivo inválido."},502);
-    }
-    resposta = await fetcher(destino,opcoes);
+    resposta = await fetcher(`${origem}/jobs/${id}`,opcoes);
   }
   if (resposta.status === 404) return json({erro:"Lote não encontrado ou expirado."},404);
   if (resposta.status >= 500 || !resposta.headers.get("content-type")?.includes("application/json")) return json({erro:"O servidor de clipes não respondeu corretamente."},502);
-  return json(await resposta.json(),resposta.status);
+  const corpo = await resposta.json();
+  if (route === "/api/clipes-estado" && Array.isArray(corpo?.arquivos)) {
+    // The browser downloads each clip straight from the worker with a link valid for one hour.
+    corpo.arquivos = corpo.arquivos.filter(a => /^video-\d{1,2}-clipe-\d{1,3}\.mp4$/.test(a?.nome || ""))
+      .map(a => ({...a, url:linkAssinado(origem,token,id,a.nome,user.id)}));
+  }
+  return json(corpo,resposta.status);
+}
+
+export function linkAssinado(origem, token, id, nome, conta, agora = Date.now()) {
+  const exp = Math.floor(agora/1000) + 3600;
+  const sig = createHmac("sha256",token).update(`${id}/${nome}/${conta}/${exp}`).digest("hex");
+  return `${origem}/d/${id}/${nome}?${qs({conta,exp,sig})}`;
 }
 
 export function createPortal(env = process.env, fetcher = fetch) {
@@ -263,7 +259,7 @@ export function createPortal(env = process.env, fetcher = fetch) {
     const route = new URL(req.url).pathname;
     const s = settings(env);
     const methods = {"/api/config":"GET","/api/conta":"GET","/api/checkout":"POST","/api/mp-webhook":"POST","/api/mp-webhook-producao":"POST"};
-    const rotasClipes = {"/api/clipes-iniciar":"POST","/api/clipes-estado":"GET","/api/clipes-arquivo":"GET"};
+    const rotasClipes = {"/api/clipes-iniciar":"POST","/api/clipes-estado":"GET"};
     Object.assign(methods,rotasClipes);
     if (!Object.hasOwn(methods,route)) return json({erro:"Página não encontrada."},404);
     if (req.method !== methods[route]) return json({erro:"Método não permitido."},405);

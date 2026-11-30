@@ -96,15 +96,6 @@ function entrarNoEstudio() {
     if (demo) throw new Error("O processamento de links precisa do servidor de clipes hospedado.");
     if (rota === "/api/clipes-iniciar") return autenticado(rota,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(dados),signal});
     if (rota === "/api/clipes-estado") return autenticado(`${rota}?${new URLSearchParams(dados)}`,{signal});
-    if (rota === "/api/clipes-arquivo") {
-      const {data} = await cliente.auth.getSession();
-      if (!data.session) throw Error("Entre novamente no portal.");
-      const arquivo = await fetch(`${rota}?${new URLSearchParams(dados)}`,{headers:{Authorization:`Bearer ${data.session.access_token}`},signal});
-      if (!arquivo.ok) throw Error((await arquivo.json()).erro || "Não consegui receber o clipe.");
-      const total = Number(arquivo.headers.get("content-range")?.split("/")[1]);
-      if (arquivo.status !== 206 || !Number.isSafeInteger(total) || total < 1) throw Error("O clipe chegou em um formato inválido.");
-      return {blob:await arquivo.blob(),total};
-    }
     throw Error("Operação de clipes desconhecida.");
   });
 }

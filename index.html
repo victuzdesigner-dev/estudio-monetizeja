@@ -111,10 +111,13 @@
     <aside class="estudio-lateral">
       <div class="estudio-marca"><img src="/logo.png" alt="" width="36" height="36"><strong>MonetizeJá</strong></div>
       <nav class="estudio-abas" aria-label="Ferramentas do Estúdio">
-      <button type="button" id="aba-cortes" aria-pressed="true">Clipes</button>
-      <button type="button" id="aba-monetizar" aria-pressed="false">Como monetizar</button>
-      <button type="button" id="aba-trends" aria-pressed="false">Trends e vídeos da semana</button>
-      <button type="button" id="aba-bonus" aria-pressed="false">Bônus</button>
+      <span class="nav-grupo">Criar</span>
+      <button type="button" id="aba-cortes" aria-pressed="true"><svg class="mz-i" aria-hidden="true"><use href="#i-scissors"/></svg><span>Clipes</span></button>
+      <button type="button" id="aba-lives" aria-pressed="false"><svg class="mz-i" aria-hidden="true"><use href="#i-live"/></svg><span>Cortes de lives</span><b class="nav-novo">Novo</b></button>
+      <span class="nav-grupo">Aprender</span>
+      <button type="button" id="aba-monetizar" aria-pressed="false"><svg class="mz-i" aria-hidden="true"><use href="#i-money"/></svg><span>Como monetizar</span></button>
+      <button type="button" id="aba-trends" aria-pressed="false"><svg class="mz-i" aria-hidden="true"><use href="#i-trend"/></svg><span>Trends da semana</span></button>
+      <button type="button" id="aba-bonus" aria-pressed="false"><svg class="mz-i" aria-hidden="true"><use href="#i-gift"/></svg><span>Bônus</span></button>
       </nav>
       <button type="button" id="fechar-estudio">Minha conta</button>
     </aside>
@@ -137,7 +140,7 @@
           <label id="campo-quantidade">Vídeos por lote <input id="quantidade-clipes" type="number" min="1" max="5" value="3" required></label>
           <label>Modo <select id="modo-corte"><option value="lote">Cortar por duração</option><option value="inteiro">Vídeo inteiro</option></select></label>
           <label id="campo-duracao">Duração do clipe (s) <input id="duracao-corte" type="number" min="10" max="60" value="30" required></label>
-          <label>Duração máxima do original (s) <input id="maximo-original" type="number" min="10" max="180" value="180" required></label>
+          <label id="campo-maximo">Duração máxima do original (s) <input id="maximo-original" type="number" min="10" max="1200" step="10" value="600" required></label>
         </div>
         <label class="aceite-video"><input id="direitos-clipes" type="checkbox" required> Tenho direito de usar esses vídeos.</label>
         <div class="clipes-form-acoes"><button class="estudio-primario" type="submit" id="gerar-corte">Gerar clipes</button></div>
@@ -154,56 +157,249 @@
         <a id="baixar-previa-clipe" class="clipe-download" download>Baixar vídeo</a>
       </dialog>
     </div>
-    <div id="guia-monetizar" hidden>
-      <section class="guia-hero" aria-labelledby="guia-titulo">
-        <div><h2 id="guia-titulo">Do clipe ao primeiro público</h2>
-        <p>Uma rotina para publicar no Facebook, conversar com quem assiste e entender quais vídeos merecem continuação.</p></div>
-      </section>
-      <div class="guia-grade">
-        <article class="guia-cartao">
-          <img src="/cena-citrica.webp" alt="Bebida cítrica sendo servida sobre gelo, um exemplo de abertura de receita." width="840" height="560" loading="lazy">
-          <div><h3><span class="guia-icon" aria-hidden="true">▶</span> Abra com o melhor momento</h3><p>Mostre a receita pronta, o resultado ou a pergunta principal logo na abertura. Elimine a espera e dê ao vídeo um título que indique o que a pessoa vai ver.</p>
-          <p>Use material próprio ou autorizado. Quando usar material de terceiros, acrescente uma contribuição original, como demonstração, análise ou narração substantiva.</p>
-          <a href="https://about.fb.com/news/2026/03/rewarding-original-creators-on-facebook/" target="_blank" rel="noopener noreferrer">Critérios de originalidade da Meta</a></div>
-        </article>
-        <article class="guia-cartao guia-horarios">
-          <div><h3><span class="guia-icon" aria-hidden="true">◷</span> Teste horários com seu público</h3><p>Abra o Planejador da Meta Business Suite e veja quando sua audiência costuma estar ativa. Se ainda tem pouca informação, compare dois horários durante duas semanas.</p></div>
-          <div class="guia-turnos" aria-label="Dois horários para um primeiro teste"><div><strong>12h</strong><span>Almoço</span></div><div><strong>19h</strong><span>Início da noite</span></div></div>
-          <div><p>Use o fuso do seu público. Compare vídeos parecidos e acompanhe tempo de exibição e compartilhamentos.</p>
-          <a href="https://eventsmanager.facebook.com/business/learn/lessons/introduction-meta-business-suite" target="_blank" rel="noopener noreferrer">Planejador da Meta Business Suite</a></div>
-        </article>
-        <article class="guia-cartao">
-          <div><h3><span class="guia-icon" aria-hidden="true">↗</span> Compartilhe em grupos relevantes</h3><p>Escolha grupos do seu nicho, leia as regras e compartilhe quando o clipe responder a uma pergunta ou contribuir com a conversa. Escreva uma introdução para aquele grupo.</p></div>
-        </article>
-        <article class="guia-cartao">
-          <div><h3><span class="guia-icon" aria-hidden="true">✦</span> Converse e repita o que funcionou</h3><p>Responda comentários, ajude em publicações do seu nicho e transforme perguntas recorrentes em novos vídeos. Uma vez por semana, revise os clipes que seguraram mais atenção.</p></div>
-        </article>
+    <svg class="mz-sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+      <symbol id="i-money" viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></symbol>
+      <symbol id="i-zap" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><polyline points="22 4 12 14 9 11"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></symbol>
+      <symbol id="i-trend" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></symbol>
+      <symbol id="i-gift" viewBox="0 0 24 24"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12" y2="17"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></symbol>
+      <symbol id="i-video" viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.2" y1="4.2" x2="5.6" y2="5.6"/><line x1="18.4" y1="18.4" x2="19.8" y2="19.8"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.2" y1="19.8" x2="5.6" y2="18.4"/><line x1="18.4" y1="5.6" x2="19.8" y2="4.2"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+      <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.5"/><path d="M7.8 16.2a6 6 0 0 1 0-8.5"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/><path d="M19 3v4"/><path d="M21 5h-4"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+      <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.1" y2="15.9"/><line x1="14.5" y1="14.5" x2="20" y2="20"/><line x1="8.1" y1="8.1" x2="12" y2="12"/></symbol>
+    </svg>
+    <section id="painel-lives" class="mz lv" hidden aria-labelledby="lives-titulo">
+      <div class="lv-hero">
+        <span class="mz-selo"><svg class="mz-i"><use href="#i-sparkles"/></svg> Corte inteligente · sem custo por minuto</span>
+        <h2 id="lives-titulo">Cole o link da live.<em>Receba os melhores momentos.</em></h2>
+        <p>O Estúdio lê a live ou o podcast inteiro por você: os trechos mais repetidos, o chat e as falas. Cada momento ganha uma nota de 0 a 100, e só esses trechos são baixados.</p>
+        <form id="form-lives" class="lv-form">
+          <div class="lv-pilula">
+            <svg class="mz-i" aria-hidden="true"><use href="#i-link"/></svg>
+            <label class="lv-oculto" for="link-live">Link da live ou do podcast</label>
+            <input id="link-live" type="url" required maxlength="1200" placeholder="Cole o link da live ou do podcast no YouTube">
+            <button type="submit" id="gerar-lives">Encontrar momentos <svg class="mz-i" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          </div>
+          <div class="lv-opcoes">
+            <fieldset><legend>Momentos</legend>
+              <label><input type="radio" name="lv-momentos" value="3"><span>3</span></label>
+              <label><input type="radio" name="lv-momentos" value="5" checked><span>5</span></label>
+              <label><input type="radio" name="lv-momentos" value="8"><span>8</span></label>
+              <label><input type="radio" name="lv-momentos" value="10"><span>10</span></label>
+            </fieldset>
+            <fieldset><legend>Duração de cada corte</legend>
+              <label><input type="radio" name="lv-duracao" value="30"><span>30 s</span></label>
+              <label><input type="radio" name="lv-duracao" value="45" checked><span>45 s</span></label>
+              <label><input type="radio" name="lv-duracao" value="60"><span>60 s</span></label>
+              <label><input type="radio" name="lv-duracao" value="90"><span>90 s</span></label>
+            </fieldset>
+          </div>
+          <label class="lv-aceite"><input id="direitos-lives" type="checkbox" required> Tenho direito de usar esse conteúdo.</label>
+        </form>
+        <ul class="lv-fontes" aria-label="O que o corte de lives aceita">
+          <li><svg class="mz-i"><use href="#i-video"/></svg> YouTube</li>
+          <li><svg class="mz-i"><use href="#i-live"/></svg> Lives encerradas</li>
+          <li><svg class="mz-i"><use href="#i-mic"/></svg> Podcasts em vídeo</li>
+          <li><svg class="mz-i"><use href="#i-clock"/></svg> Até 6 horas</li>
+        </ul>
       </div>
-      <section class="guia-painel">
-        <h3>Confira se sua conta pode monetizar</h3>
-        <ol><li>Abra o <strong>Painel profissional</strong> da sua Página ou perfil no Facebook.</li>
-        <li>Entre em <strong>Monetização</strong> e veja quais produtos aparecem para a sua conta.</li>
-        <li>Se houver um formulário de interesse, preencha pelo próprio painel. Se já estiver habilitado, acompanhe as visualizações qualificadas.</li></ol>
-        <a href="https://about.fb.com/news/2026/03/creator-fast-track-grow-your-audience-earn-money-on-facebook/" target="_blank" rel="noopener noreferrer">Programa de monetização do Facebook</a>
+
+      <section class="lv-progresso" id="lv-progresso" hidden aria-labelledby="lv-progresso-titulo">
+        <div class="lv-progresso-topo"><h3 id="lv-progresso-titulo">Analisando a live</h3><span class="lv-tempo" id="lv-tempo">0 s</span></div>
+        <ol class="lv-etapas">
+          <li data-passo="1"><span class="lv-etapa-num">01</span><div><strong>Lendo a live</strong><span>Título, duração e formatos</span></div><em>Segundos</em></li>
+          <li data-passo="2"><span class="lv-etapa-num">02</span><div><strong>Lendo os sinais</strong><span>Mais repetidos, chat e falas</span></div><em>Segundos</em></li>
+          <li data-passo="3"><span class="lv-etapa-num">03</span><div><strong>Dando nota aos momentos</strong><span>De 0 a 100, sem cortar frases</span></div><em>Instantâneo</em></li>
+          <li data-passo="4"><span class="lv-etapa-num">04</span><div><strong>Baixando os trechos</strong><span id="lv-etapa-download">Só os momentos escolhidos</span></div><em>Alguns segundos</em></li>
+        </ol>
+        <p id="lv-status" role="status"></p>
+      </section>
+
+      <section class="lv-resultado" id="lv-resultado" hidden aria-labelledby="lv-resultado-titulo">
+        <div class="lv-resultado-topo">
+          <div><h3 id="lv-resultado-titulo">Melhores momentos</h3><p id="lv-resumo"></p></div>
+          <button type="button" class="lv-secundario" id="lv-ver-biblioteca"><svg class="mz-i" aria-hidden="true"><use href="#i-scissors"/></svg> Ver na biblioteca</button>
+        </div>
+        <div class="lv-linha" id="lv-linha" aria-hidden="true"><div class="lv-trilho"></div></div>
+        <div class="lv-cards" id="lv-cards"></div>
+      </section>
+
+      <div class="lv-como">
+        <article><svg class="mz-i"><use href="#i-trend"/></svg><h3>Trechos mais repetidos</h3><p>Onde o público do YouTube voltou para assistir de novo. É o sinal mais forte de um bom corte.</p></article>
+        <article><svg class="mz-i"><use href="#i-chat"/></svg><h3>Chat ao vivo</h3><p>Picos de mensagens, "kkkk" e emojis durante a live, quando o replay do chat está disponível.</p></article>
+        <article><svg class="mz-i"><use href="#i-mic"/></svg><h3>Falas e risadas</h3><p>As legendas mostram risadas, aplausos e reações. O corte começa no início da frase e o título é a fala que gerou a reação.</p></article>
+      </div>
+    </section>
+
+    <div id="guia-monetizar" class="mz" hidden>
+      <section class="mz-hero" aria-labelledby="guia-titulo">
+        <span class="mz-selo"><svg class="mz-i"><use href="#i-money"/></svg> Guia do Estúdio</span>
+        <h2 id="guia-titulo">Do clipe ao primeiro dinheiro no Facebook</h2>
+        <p>Um caminho em quatro etapas para sair do zero: escolher um assunto, publicar com constância, conversar com quem assiste e ativar a monetização quando a conta estiver pronta.</p>
+      </section>
+
+      <ol class="mz-trilha" aria-label="Etapas até a monetização">
+        <li><span class="mz-num">1</span><svg class="mz-i"><use href="#i-target"/></svg><h3>Escolha um nicho</h3><p>Um assunto só por página: receitas, humor, futebol, novelas, dicas. O algoritmo entende mais rápido para quem mostrar.</p></li>
+        <li><span class="mz-num">2</span><svg class="mz-i"><use href="#i-calendar"/></svg><h3>Publique todo dia</h3><p>De 1 a 3 clipes por dia, no mesmo horário. Constância pesa mais que um vídeo perfeito.</p></li>
+        <li><span class="mz-num">3</span><svg class="mz-i"><use href="#i-chat"/></svg><h3>Converse e repita</h3><p>Responda comentários e transforme as perguntas em novos vídeos. Refaça o formato que mais segurou atenção.</p></li>
+        <li><span class="mz-num">4</span><svg class="mz-i"><use href="#i-money"/></svg><h3>Ative a monetização</h3><p>No Painel profissional, abra Monetização e veja quais programas já aparecem para a sua conta.</p></li>
+      </ol>
+
+      <section class="mz-bloco" aria-labelledby="ideias-titulo">
+        <div class="mz-cabeca"><h3 id="ideias-titulo">Ideias de vídeo que funcionam</h3><p>Formatos simples para gravar ou montar com os seus clipes.</p></div>
+        <div class="mz-ideias">
+          <article><svg class="mz-i"><use href="#i-layers"/></svg><h4>Antes e depois</h4><p>Mostre o resultado primeiro e depois como chegou lá. Funciona em receitas, reformas, cabelo e organização.</p><span class="mz-tag">Retenção alta</span></article>
+          <article><svg class="mz-i"><use href="#i-repeat"/></svg><h4>Série em partes</h4><p>Divida uma história em "Parte 1, 2, 3". Quem gosta volta à página para ver a continuação.</p><span class="mz-tag">Gera seguidores</span></article>
+          <article><svg class="mz-i"><use href="#i-help"/></svg><h4>Pergunta respondida</h4><p>Pegue uma dúvida dos comentários e responda em até 30 segundos, citando quem perguntou.</p><span class="mz-tag">Gera comentários</span></article>
+          <article><svg class="mz-i"><use href="#i-star"/></svg><h4>Top 3 do nicho</h4><p>"3 erros", "3 truques", "3 lugares". Listas curtas prendem até o último item.</p><span class="mz-tag">Fácil de gravar</span></article>
+          <article><svg class="mz-i"><use href="#i-mic"/></svg><h4>Comentário por cima</h4><p>Use um clipe autorizado e acrescente a sua opinião, narração ou reação. É o que torna o vídeo original.</p><span class="mz-tag">Conta como original</span></article>
+          <article><svg class="mz-i"><use href="#i-video"/></svg><h4>Bastidores</h4><p>Mostre como você faz: a rotina, a preparação, o erro que deu certo. Aproxima o público de você.</p><span class="mz-tag">Cria conexão</span></article>
+        </div>
+      </section>
+
+      <div class="mz-duas">
+        <section class="mz-bloco mz-anatomia" aria-labelledby="anatomia-titulo">
+          <div class="mz-cabeca"><h3 id="anatomia-titulo">Anatomia de um clipe que segura</h3></div>
+          <div class="mz-linha" aria-hidden="true"><span class="mz-l1">0–3 s</span><span class="mz-l2">3–25 s</span><span class="mz-l3">fim</span></div>
+          <ul class="mz-lista">
+            <li><svg class="mz-i"><use href="#i-zap"/></svg><div><strong>Gancho (0–3 s)</strong><span>Mostre o resultado, a pergunta ou o momento mais forte logo no início.</span></div></li>
+            <li><svg class="mz-i"><use href="#i-play"/></svg><div><strong>Entrega (3–25 s)</strong><span>Cumpra a promessa do gancho, sem enrolação. Corte pausas e repetições.</span></div></li>
+            <li><svg class="mz-i"><use href="#i-repeat"/></svg><div><strong>Final</strong><span>Feche com uma pergunta ou com "parte 2 amanhã". Finais que voltam ao começo fazem o vídeo ser revisto.</span></div></li>
+          </ul>
+        </section>
+        <section class="mz-bloco" aria-labelledby="horarios-titulo">
+          <div class="mz-cabeca"><h3 id="horarios-titulo">Horários para testar</h3><p>Compare por duas semanas e fique com o que der mais visualizações.</p></div>
+          <div class="mz-horarios">
+            <div><svg class="mz-i"><use href="#i-sun"/></svg><strong>12h</strong><span>Almoço</span></div>
+            <div><svg class="mz-i"><use href="#i-moon"/></svg><strong>19h</strong><span>Início da noite</span></div>
+          </div>
+          <p class="mz-nota">Confirme no Planejador da Meta Business Suite quando o seu público está ativo.</p>
+          <a class="mz-link" href="https://eventsmanager.facebook.com/business/learn/lessons/introduction-meta-business-suite" target="_blank" rel="noopener noreferrer">Abrir o guia do Planejador <svg class="mz-i"><use href="#i-external"/></svg></a>
+        </section>
+      </div>
+
+      <section class="mz-bloco" aria-labelledby="regras-titulo">
+        <div class="mz-cabeca"><h3 id="regras-titulo"><svg class="mz-i"><use href="#i-shield"/></svg> Regras que protegem a sua página</h3><p>A Meta reduz o alcance e corta a monetização de quem só reposta conteúdo dos outros.</p></div>
+        <div class="mz-regras">
+          <ul class="mz-sim"><li><svg class="mz-i"><use href="#i-check"/></svg>Use vídeos seus ou com autorização.</li><li><svg class="mz-i"><use href="#i-check"/></svg>Acrescente narração, comentário, legenda ou edição própria.</li><li><svg class="mz-i"><use href="#i-check"/></svg>Escreva títulos e descrições com as suas palavras.</li></ul>
+          <ul class="mz-nao"><li><svg class="mz-i"><use href="#i-x"/></svg>Repostar o mesmo vídeo sem nenhuma alteração.</li><li><svg class="mz-i"><use href="#i-x"/></svg>Publicar com marca d'água de outra rede ou de outro criador.</li><li><svg class="mz-i"><use href="#i-x"/></svg>Comprar seguidores ou usar grupos de "curtir por curtir".</li></ul>
+        </div>
+        <a class="mz-link" href="https://about.fb.com/news/2026/03/rewarding-original-creators-on-facebook/" target="_blank" rel="noopener noreferrer">Critérios de originalidade da Meta <svg class="mz-i"><use href="#i-external"/></svg></a>
+      </section>
+
+      <section class="mz-bloco mz-destaque" aria-labelledby="ativar-titulo">
+        <div class="mz-cabeca"><h3 id="ativar-titulo">Confira se a sua conta já pode monetizar</h3></div>
+        <ol class="mz-passos">
+          <li>Abra o <strong>Painel profissional</strong> da sua Página ou perfil no Facebook.</li>
+          <li>Entre em <strong>Monetização</strong> e veja quais produtos aparecem para a sua conta.</li>
+          <li>Se houver um formulário de interesse, preencha pelo próprio painel. Se já estiver habilitado, acompanhe as visualizações qualificadas.</li>
+        </ol>
+        <a class="mz-botao" href="https://about.fb.com/news/2026/03/creator-fast-track-grow-your-audience-earn-money-on-facebook/" target="_blank" rel="noopener noreferrer">Ver o programa de monetização <svg class="mz-i"><use href="#i-arrow"/></svg></a>
       </section>
     </div>
-    <section id="painel-trends" hidden aria-labelledby="trends-titulo">
-      <div class="guia-hero trends-hero"><div><h2 id="trends-titulo">Referências para o próximo clipe</h2><p>Veja a seleção editorial e observe o que cada vídeo faz na abertura.</p></div></div>
-      <div class="trends-grade" id="lista-trends"></div>
-    </section>
-    <section id="painel-bonus" hidden aria-labelledby="bonus-titulo">
-      <div class="guia-hero bonus-hero"><div><h2 id="bonus-titulo">Conteúdo extra toda semana</h2><p>Vamos disponibilizar ferramentas, materiais e vídeos para todos os membros do Estúdio. Confira o que já está disponível.</p></div></div>
-      <div class="guia-grade bonus-grade">
-        <article class="guia-cartao">
-          <img src="/bonus-estudio.webp" alt="Kit de edição sobre uma mesa de estúdio." width="900" height="540" loading="lazy">
-          <div><h3>Checklist de publicação</h3><p>Revise o clipe antes de postar no Facebook, Instagram ou TikTok.</p>
-          <details class="bonus-checklist"><summary>Abrir checklist</summary><ul><li>Veja se os primeiros segundos mostram o assunto do vídeo.</li><li>Confira áudio, enquadramento e autorização para uso.</li><li>Escreva uma descrição específica para o clipe.</li><li>Publique e marque o vídeo como publicado na biblioteca.</li></ul></details></div>
-        </article>
-        <article class="guia-cartao">
-          <img src="/fluxo-biblioteca.webp" alt="Miniaturas reais dos clipes na biblioteca do Estúdio." width="1080" height="444" loading="lazy">
-          <div><h3>Vídeos e tutoriais de edição</h3><p>Explore aulas em vídeo sobre cortes, ritmo e adaptação para redes sociais.</p><a href="https://www.opus.pro/learning-center" target="_blank" rel="noopener noreferrer">Ver tutoriais do OpusClip ↗</a></div>
-        </article>
+
+    <section id="painel-trends" class="mz" hidden aria-labelledby="trends-titulo">
+      <div class="mz-hero mz-hero-trends">
+        <span class="mz-selo"><svg class="mz-i"><use href="#i-trend"/></svg> Seleção da semana</span>
+        <h2 id="trends-titulo">Referências para o próximo clipe</h2>
+        <p>Vídeos escolhidos a dedo para você estudar o que prende a atenção. Não copie: entenda a estrutura e recrie com o seu material.</p>
       </div>
+      <ol class="mz-como" aria-label="Como estudar uma referência">
+        <li><svg class="mz-i"><use href="#i-eye"/></svg><div><strong>Assista 3 vezes</strong><span>Na primeira, como público. Depois, prestando atenção na edição.</span></div></li>
+        <li><svg class="mz-i"><use href="#i-pen"/></svg><div><strong>Anote a abertura</strong><span>O que acontece nos 3 primeiros segundos? Texto, pergunta, resultado?</span></div></li>
+        <li><svg class="mz-i"><use href="#i-scissors"/></svg><div><strong>Recrie com o seu clipe</strong><span>Use a mesma estrutura com um assunto do seu nicho.</span></div></li>
+      </ol>
+      <div class="mz-trends" id="lista-trends"></div>
+    </section>
+
+    <section id="painel-bonus" class="mz" hidden aria-labelledby="bonus-titulo">
+      <div class="mz-hero mz-hero-bonus">
+        <span class="mz-selo"><svg class="mz-i"><use href="#i-gift"/></svg> Para membros</span>
+        <h2 id="bonus-titulo">Materiais prontos para usar hoje</h2>
+        <p>Ganchos, legendas, um calendário de postagem e o checklist do Estúdio. Toque em copiar e cole direto na sua publicação.</p>
+      </div>
+
+      <section class="mz-bloco" aria-labelledby="ganchos-titulo">
+        <div class="mz-cabeca"><h3 id="ganchos-titulo"><svg class="mz-i"><use href="#i-zap"/></svg> 12 ganchos para os primeiros segundos</h3><p>Troque o ___ pelo assunto do seu vídeo e use como texto na tela ou na primeira frase.</p></div>
+        <ul class="mz-copiaveis">
+          <li><span>Ninguém te conta isso sobre ___.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>Pare de fazer ___ se você quer ___.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>Eu testei ___ por 7 dias. Olha o resultado.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>3 erros que todo mundo comete com ___.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>Se você tem ___, assista até o fim.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>O jeito mais rápido de ___ em 30 segundos.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>Você está fazendo ___ errado. Faça assim:</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>Isso mudou completamente o meu ___.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>Antes de comprar ___, veja isso.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>A parte 2 que vocês pediram.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>Quanto custa ___ de verdade?</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          <li><span>Não acreditei até ver acontecendo.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+        </ul>
+      </section>
+
+      <div class="mz-duas">
+        <section class="mz-bloco" aria-labelledby="legendas-titulo">
+          <div class="mz-cabeca"><h3 id="legendas-titulo"><svg class="mz-i"><use href="#i-chat"/></svg> Modelos de legenda</h3></div>
+          <ul class="mz-copiaveis mz-legendas">
+            <li><span>Você já passou por isso? Conta aqui nos comentários 👇</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+            <li><span>Parte 1 de 3. Siga a página para não perder a próxima.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+            <li><span>Salve este vídeo para usar depois. Qual dica você vai testar primeiro?</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+            <li><span>Concorda ou discorda? Quero ler a sua opinião.</span><button type="button" class="mz-copiar" data-copiar>Copiar</button></li>
+          </ul>
+        </section>
+        <section class="mz-bloco" aria-labelledby="checklist-titulo">
+          <div class="mz-cabeca"><h3 id="checklist-titulo"><svg class="mz-i"><use href="#i-check"/></svg> Checklist antes de postar</h3></div>
+          <ul class="mz-checklist">
+            <li><label><input type="checkbox"> Os primeiros segundos mostram o assunto do vídeo.</label></li>
+            <li><label><input type="checkbox"> Áudio limpo e enquadramento sem cortes estranhos.</label></li>
+            <li><label><input type="checkbox"> Tenho autorização para usar este conteúdo.</label></li>
+            <li><label><input type="checkbox"> Escrevi uma descrição específica para este clipe.</label></li>
+            <li><label><input type="checkbox"> Marquei o vídeo como publicado na biblioteca.</label></li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="mz-bloco" aria-labelledby="semana-titulo">
+        <div class="mz-cabeca"><h3 id="semana-titulo"><svg class="mz-i"><use href="#i-calendar"/></svg> Calendário de 7 dias</h3><p>Uma semana de postagens para começar sem precisar pensar no que publicar.</p></div>
+        <ol class="mz-semana">
+          <li><b>Seg</b><span>Dica rápida do nicho</span></li>
+          <li><b>Ter</b><span>Antes e depois</span></li>
+          <li><b>Qua</b><span>Pergunta respondida</span></li>
+          <li><b>Qui</b><span>Série: parte 1</span></li>
+          <li><b>Sex</b><span>Série: parte 2</span></li>
+          <li><b>Sáb</b><span>Bastidores</span></li>
+          <li><b>Dom</b><span>Repita o vídeo que foi melhor</span></li>
+        </ol>
+      </section>
+
+      <a class="mz-bloco mz-tutorial" href="https://www.opus.pro/learning-center" target="_blank" rel="noopener noreferrer">
+        <img src="/bonus-estudio.webp" alt="" width="900" height="540" loading="lazy">
+        <div><h3><svg class="mz-i"><use href="#i-book"/></svg> Aulas de edição de cortes</h3><p>Vídeos gratuitos sobre ritmo, legendas e adaptação para Reels, Shorts e TikTok.</p><span class="mz-link">Abrir as aulas <svg class="mz-i"><use href="#i-external"/></svg></span></div>
+      </a>
     </section>
     </div>
   </main>

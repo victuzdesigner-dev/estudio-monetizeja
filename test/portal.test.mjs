@@ -64,18 +64,27 @@ test("lote por link exige acesso e encaminha o identificador verificado ao servi
     assert.equal(opts.headers.Authorization,"Bearer "+token);
     assert.equal(opts.headers["X-Studio-Account"],userId);
     if (url === worker+"/jobs") return Response.json({id:lote},{status:202});
-    assert.equal(url,`${worker}/jobs/${lote}/video-1-clipe-1.mp4`);
-    assert.equal(opts.headers.Range,"bytes=0-2999999");
-    return new Response(new Uint8Array([1,2]),{status:206,headers:{"Content-Range":"bytes 0-1/2"}});
+    assert.equal(url,`${worker}/jobs/${lote}`);
+    return Response.json({estado:"processando",arquivos:[
+      {nome:"video-1-clipe-1.mp4",titulo:"Teste",origem:"https://www.tiktok.com/@teste/video/1"},
+      {nome:"../segredo.mp4",titulo:"Invasor",origem:"x"},
+    ],erro:null});
   });
   const dados = {tipo:"perfil",url:"https://www.tiktok.com/@teste",direitos:true};
   assert.equal((await api(post("/api/clipes-iniciar",dados,signedUser))).status,403);
   permitido = true;
   assert.equal((await api(post("/api/clipes-iniciar",{...dados,direitos:false},signedUser))).status,400);
   assert.deepEqual(await (await api(post("/api/clipes-iniciar",dados,signedUser))).json(),{id:lote});
-  const clipe = await api(get(`/api/clipes-arquivo?id=${lote}&nome=video-1-clipe-1.mp4`,signedUser));
-  assert.equal(clipe.status,206);
-  assert.deepEqual([...new Uint8Array(await clipe.arrayBuffer())],[1,2]);
+  assert.equal((await api(get(`/api/clipes-arquivo?id=${lote}&nome=video-1-clipe-1.mp4`,signedUser))).status,404);
+  const estado = await (await api(get(`/api/clipes-estado?id=${lote}`,signedUser))).json();
+  assert.equal(estado.arquivos.length,1);
+  const link = new URL(estado.arquivos[0].url);
+  assert.equal(link.origin+link.pathname,`${worker}/d/${lote}/video-1-clipe-1.mp4`);
+  assert.equal(link.searchParams.get("conta"),userId);
+  const exp = link.searchParams.get("exp");
+  assert(Number(exp) > Date.now()/1000 + 3500);
+  const esperado = createHmac("sha256",token).update(`${lote}/video-1-clipe-1.mp4/${userId}/${exp}`).digest("hex");
+  assert.equal(link.searchParams.get("sig"),esperado);
 });
 
 test("preço vem do servidor e somente link sandbox pode ser entregue", async () => {

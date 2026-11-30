@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 import os
 import random
@@ -9,16 +11,31 @@ import sys
 import tempfile
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from flask import Flask, abort, jsonify, request, send_file
 
+from inteligente import chat_ao_vivo, escolher_momentos, legendas_json3
+
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 8192
 base = Path(tempfile.mkdtemp(prefix='monetizeja-'))
 executor = ThreadPoolExecutor(max_workers=1)
+# Limits of the free worker. Long originals are cut with stream copy, so duration costs download time, not CPU.
+MAX_ORIGINAL = int(os.environ.get('MAX_ORIGINAL_SEGUNDOS', '1200'))
+MAX_CLIPES = 60
+PARALELOS = max(1, min(4, int(os.environ.get('DOWNLOADS_PARALELOS', '2'))))
+# Smart cuts only download the chosen moments, so lives can be much longer than plain cuts.
+MAX_LIVE = int(os.environ.get('MAX_LIVE_SEGUNDOS', str(6 * 3600)))
+MAX_MOMENTOS = 10
+FORMATO = ('b[vcodec^=avc][acodec^=mp4a][height<=1280][protocol=https]/b[height<=1280][protocol=https]/'
+           'bv[height<=1280][protocol=https]+ba[protocol=https]/b[protocol=https]')
+
+
+class Recusa(Exception):
+    """A request the worker can explain to the user, such as a live that hasn't ended."""
 lock = threading.Lock()
 jobs = {}
 hosts = {'www.youtube.com', 'youtube.com', 'm.youtube.com', 'youtu.be', 'www.tiktok.com', 'tiktok.com',
@@ -51,7 +68,7 @@ def link_publico(url, perfil=False):
 
 
 def executar(args, prazo):
-    env = {k: v for k, v in os.environ.items() if k in {'PATH', 'HOME', 'TEMP', 'TMP', 'SYSTEMROOT', 'WINDIR', 'LANG'}}
+    env = {k: v for k, v in os.environ.items() if k in {'PATH', 'HOME', 'TEMP', 'TMP', 'SYSTEMROOT', 'WINDIR', 'LANG', 'APPDATA'}}
     return subprocess.run(args, check=True, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=prazo, env=env)
 
 
@@ -93,13 +110,33 @@ def compativel_mp4(origem):
                 all(s.get('codec_name') == 'aac' for s in streams if s.get('codec_type') == 'audio'))
 
 
-def renderizar(origem, destino, inicio, fim, copiar):
-    codecs = ['-c', 'copy', '-avoid_negative_ts', 'make_zero'] if copiar else [
-        '-vf', "scale='min(480,iw)':-2", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25',
-        '-maxrate', '1600k', '-bufsize', '3200k', '-threads', '2', '-c:a', 'aac', '-b:a', '96k']
-    executar(['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe',
-              '-ss', str(inicio), '-i', str(origem), '-t', str(fim - inicio), '-map', '0:v:0', '-map', '0:a?',
-              *codecs, '-movflags', '+faststart', str(destino)], 100)
+CODIFICAR = ['-vf', "scale='min(480,iw)':-2", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25',
+             '-maxrate', '1600k', '-bufsize', '3200k', '-threads', '2', '-c:a', 'aac', '-b:a', '96k']
+
+
+def cortar(origem, pasta, numero, segundos, total):
+    """Cut the whole original in a single ffmpeg pass and return the clip file names in order."""
+    copiar = compativel_mp4(origem)
+    prefixo = f'video-{numero}-clipe-'
+    entrada = ['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe',
+               '-i', str(origem), '-map', '0:v:0', '-map', '0:a?']
+    prazo = int(90 + total / 4) if copiar else int(120 + total * 3)
+    if not segundos:
+        destino = pasta / f'{prefixo}1.mp4'
+        codecs = ['-c', 'copy'] if copiar else CODIFICAR
+        executar([*entrada, *codecs, '-movflags', '+faststart', str(destino)], prazo)
+        return [destino.name]
+    # Stream copy splits on the nearest keyframe after each mark; re-encoding forces a keyframe on every mark.
+    codecs = ['-c', 'copy'] if copiar else [*CODIFICAR, '-force_key_frames', f'expr:gte(t,n_forced*{segundos})']
+    executar([*entrada, *codecs, '-f', 'segment', '-segment_time', str(segundos), '-reset_timestamps', '1',
+              '-segment_start_number', '1', '-segment_format', 'mp4', '-segment_format_options', 'movflags=+faststart',
+              str(pasta / f'{prefixo}%d.mp4')], prazo)
+    clipes = sorted(pasta.glob(f'{prefixo}*.mp4'), key=lambda f: int(f.stem.rsplit('-', 1)[1]))
+    if len(clipes) > 1 and duracao(clipes[-1]) < 2:
+        clipes.pop().unlink(missing_ok=True)
+    if not clipes:
+        raise ValueError('Sem clipes')
+    return [f.name for f in clipes]
 
 
 def diagnosticar(falha, etapa):
@@ -132,6 +169,145 @@ def diagnosticar(falha, etapa):
     return 'indisponivel', f'O importador falhou em {etapa} ({classe}).'
 
 
+def limite_texto(maximo):
+    return f'{maximo // 60} minutos' if maximo % 60 == 0 and maximo >= 120 else f'{maximo} segundos'
+
+
+def baixar_e_cortar(job, pasta, indice, link, segundos, maximo):
+    """Download one original and publish its clips to the job. Returns (code, message) on failure."""
+    prefixo = pasta / f'fonte-{indice}'
+    etapa = 'download'
+    try:
+        # One yt-dlp call reads metadata, rejects lives and long videos before downloading, then downloads.
+        saida = ytdlp(['--no-playlist', '--no-simulate', '-J', '--no-part', '--downloader', 'native',
+                       '--match-filters', f'!is_live & duration <=? {maximo}', '--max-filesize', '700M',
+                       '-f', FORMATO, '--merge-output-format', 'mp4', '-o', f'{prefixo}.%(ext)s'], link, 120 + maximo // 2)
+        meta = json.loads(saida.strip().splitlines()[-1])
+        arquivos = [f for f in pasta.glob(f'{prefixo.name}.*') if f.is_file()]
+        if not arquivos:
+            # A rejected filter still prints the metadata, just without downloading the file.
+            informada = meta.get('duration')
+            if meta.get('is_live') or (isinstance(informada, (int, float)) and informada > maximo):
+                return 'duracao', f'Use um vídeo gravado de até {limite_texto(maximo)}.'
+            raise StopIteration
+        origem = arquivos[0]
+        total = duracao(origem)
+        if not 0 < total <= maximo + 1:
+            return 'duracao', f'Use um vídeo gravado de até {limite_texto(maximo)}.'
+        etapa = 'recorte'
+        nomes = cortar(origem, pasta, indice + 1, segundos, total)
+        titulo = str(meta.get('title') or 'Vídeo')[:150]
+        with lock:
+            for nome in nomes:
+                if len(job['arquivos']) >= MAX_CLIPES:
+                    (pasta / nome).unlink(missing_ok=True)
+                    continue
+                job['arquivos'].append({'nome': nome, 'titulo': titulo, 'origem': link})
+        return None
+    except (OSError, ValueError, StopIteration, subprocess.SubprocessError) as falha:
+        codigo, mensagem = diagnosticar(falha, etapa)
+        app.logger.warning('Lote %s: etapa=%s motivo=%s', job['id'], etapa, codigo)
+        return codigo, mensagem
+    finally:
+        for entrada in pasta.glob(f'{prefixo.name}.*'):
+            entrada.unlink(missing_ok=True)
+
+
+def ler_sinais(meta, url, pasta):
+    """Download captions and the chat replay (when the video has them) and parse them."""
+    automaticas = meta.get('automatic_captions') or {}
+    manuais = meta.get('subtitles') or {}
+    idioma = next((k for k in automaticas if k.endswith('-orig')), None) or next(
+        (k for k in ('pt-BR', 'pt', 'en') if k in manuais or k in automaticas), None)
+    idiomas = [i for i in (idioma, 'live_chat' if 'live_chat' in manuais else None) if i]
+    if idiomas:
+        try:
+            ytdlp(['--no-playlist', '--skip-download', '--write-subs', '--write-auto-subs', '--sub-langs', ','.join(idiomas),
+                   '--sub-format', 'json3/best', '--load-info-json', str(pasta / 'info.json'), '-o', str(pasta / 'sinais.%(ext)s')],
+                  url, 240)
+        except subprocess.SubprocessError as falha:
+            # A slow chat replay shouldn't sink the batch: whatever was saved is still used.
+            app.logger.warning('Sinais incompletos: %s', type(falha).__name__)
+    legendas = []
+    for arquivo in pasta.glob('sinais.*.json3'):
+        legendas = legendas_json3(arquivo.read_text(encoding='utf-8', errors='replace'))
+        break
+    chat = []
+    for arquivo in pasta.glob('sinais.live_chat.json'):
+        with arquivo.open(encoding='utf-8', errors='replace') as linhas:
+            chat = chat_ao_vivo(linhas)
+    return legendas, chat
+
+
+def processar_inteligente(job, url, quantidade, segundos):
+    pasta = base / job['id']
+    job['estado'] = 'processando'
+    job['etapa'] = 'Lendo os dados da live…'
+    job['passo'] = 1
+    etapa = 'leitura'
+    try:
+        pasta.mkdir()
+        saida = ytdlp(['--no-playlist', '--skip-download', '-J'], url, 60)
+        (pasta / 'info.json').write_text(saida, encoding='utf-8')
+        meta = json.loads(saida)
+        if meta.get('is_live') or meta.get('live_status') in {'is_live', 'is_upcoming', 'post_live'}:
+            raise Recusa('A live ainda não terminou de ser processada pela plataforma. Use o link quando a gravação estiver disponível.')
+        total = meta.get('duration') or 0
+        if not 0 < total <= MAX_LIVE:
+            raise Recusa(f'Use uma live ou vídeo gravado de até {MAX_LIVE // 3600} horas.')
+        job['duracao'] = total
+        job['etapa'] = 'Lendo legendas, chat e trechos mais repetidos…'
+        job['passo'] = 2
+        legendas, chat = ler_sinais(meta, url, pasta)
+        job['etapa'] = 'Escolhendo os melhores momentos…'
+        job['passo'] = 3
+        momentos = escolher_momentos(total, quantidade, segundos, meta.get('heatmap') or (), legendas, chat)
+        if not momentos:
+            raise Recusa('Este vídeo não tem legendas, chat nem dados de "mais repetidos" para o corte inteligente. Use Cortar por duração.')
+        etapa = 'download'
+        job['passo'] = 4
+        for numero, momento in enumerate(momentos, 1):
+            job['etapa'] = f'Baixando o momento {numero} de {len(momentos)}…'
+            prefixo = pasta / f'trecho-{numero}'
+            try:
+                ytdlp(['--no-playlist', '--no-part', '--load-info-json', str(pasta / 'info.json'),
+                       '--download-sections', f"*{momento['inicio']}-{momento['fim']}", '-f', FORMATO,
+                       '--merge-output-format', 'mp4', '-o', f'{prefixo}.%(ext)s'], url, 150)
+                origem = next(f for f in pasta.glob(f'{prefixo.name}.*') if f.is_file())
+                nome = f'video-1-clipe-{numero}.mp4'
+                executar(['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe',
+                          '-i', str(origem), '-map', '0:v:0', '-map', '0:a?', '-c', 'copy', '-movflags', '+faststart',
+                          str(pasta / nome)], 60)
+                with lock:
+                    job['arquivos'].append({'nome': nome, 'origem': url, 'nota': momento['nota'], 'inicio': momento['inicio'],
+                                            'titulo': f"{momento['titulo']} ({momento_texto(momento['inicio'])})"[:150]})
+            except (OSError, StopIteration, subprocess.SubprocessError) as falha:
+                codigo, _ = diagnosticar(falha, etapa)
+                app.logger.warning('Lote %s: momento=%s motivo=%s', job['id'], numero, codigo)
+            finally:
+                for entrada in pasta.glob(f'{prefixo.name}.*'):
+                    entrada.unlink(missing_ok=True)
+        if not job['arquivos']:
+            raise Recusa('Não consegui baixar os momentos escolhidos. Tente novamente em alguns minutos.')
+        job['estado'] = 'pronto'
+    except Recusa as recusa:
+        job['estado'] = 'erro'
+        job['erro'] = str(recusa)
+    except (ValueError, OSError, subprocess.SubprocessError) as falha:
+        codigo, job['erro'] = diagnosticar(falha, etapa)
+        job['estado'] = 'erro'
+        app.logger.warning('Lote %s: inteligente etapa=%s motivo=%s', job['id'], etapa, codigo)
+    finally:
+        job.pop('etapa', None)
+        job.pop('passo', None)
+        job['finalizado'] = time.time()
+
+
+def momento_texto(segundos):
+    h, resto = divmod(int(segundos), 3600)
+    return f'{h}h{resto // 60:02d}' if h else f'{resto // 60}:{resto % 60:02d}'
+
+
 def processar(job, url, perfil, quantidade, segundos, maximo):
     pasta = base / job['id']
     job['estado'] = 'processando'
@@ -139,46 +315,35 @@ def processar(job, url, perfil, quantidade, segundos, maximo):
     try:
         pasta.mkdir()
         links = listar(url, quantidade, maximo) if perfil else [url]
+        candidatos = iter(enumerate(links))
         aceitos = 0
-        for indice, link in enumerate(links):
-            if aceitos >= quantidade or len(job['arquivos']) >= 18:
-                break
-            prefixo = pasta / f'fonte-{indice}'
-            etapa = 'leitura'
-            try:
-                meta = json.loads(ytdlp(['--no-playlist', '--skip-download', '-J'], link, 40))
-                informada = meta.get('duration')
-                if meta.get('is_live') or (isinstance(informada, (int, float)) and informada > maximo):
-                    erros.append(('duracao', f'Use um vídeo gravado de até {maximo} segundos.'))
-                    continue
-                etapa = 'download'
-                ytdlp(['--no-playlist', '--no-part', '--max-filesize', '100M', '--downloader', 'native',
-                       '-f', 'b[vcodec^=avc][acodec^=mp4a][height<=1280][protocol=https]/b[height<=1280][protocol=https]/bv[height<=1280][protocol=https]+ba[protocol=https]/b[protocol=https]',
-                       '--merge-output-format', 'mp4', '-o', f'{prefixo}.%(ext)s'], link, 90)
-                origem = next(f for f in pasta.glob(f'{prefixo.name}.*') if f.is_file())
-                total = duracao(origem)
-                if not 0 < total <= maximo + 1:
-                    erros.append(('duracao', f'Use um vídeo gravado de até {maximo} segundos.'))
-                    continue
-                etapa = 'recorte'
-                copiar = compativel_mp4(origem)
-                intervalos = [(0, total)] if not segundos else [(i, min(i+segundos,total)) for i in range(0, int(total+0.999), segundos)]
-                for parte, (inicio, fim) in enumerate(intervalos, 1):
-                    if fim <= inicio or len(job['arquivos']) >= 18:
-                        break
-                    nome = f'video-{indice+1}-clipe-{parte}.mp4'
-                    destino = pasta / nome
-                    renderizar(origem, destino, inicio, fim, copiar)
-                    job['arquivos'].append({'nome': nome, 'titulo': str(meta.get('title') or 'Vídeo')[:150], 'origem': link})
-                aceitos += 1
-            except (OSError, ValueError, StopIteration, subprocess.SubprocessError) as falha:
-                codigo, mensagem = diagnosticar(falha, etapa)
-                erros.append((codigo, mensagem))
-                app.logger.warning('Lote %s: etapa=%s motivo=%s', job['id'], etapa, codigo)
-                continue
-            finally:
-                for entrada in pasta.glob(f'{prefixo.name}.*'):
-                    entrada.unlink(missing_ok=True)
+        # Downloads are network-bound, so a few originals run at once; extra candidates replace failures.
+        with ThreadPoolExecutor(max_workers=min(PARALELOS, quantidade)) as pool:
+            ativos = {}
+
+            def iniciar_proximo():
+                if aceitos + len(ativos) >= quantidade or len(job['arquivos']) >= MAX_CLIPES:
+                    return False
+                proximo = next(candidatos, None)
+                if proximo is None:
+                    return False
+                indice, link = proximo
+                ativos[pool.submit(baixar_e_cortar, job, pasta, indice, link, segundos, maximo)] = indice
+                return True
+
+            while len(ativos) < min(PARALELOS, quantidade) and iniciar_proximo():
+                pass
+            while ativos:
+                feitos, _ = wait(ativos, return_when=FIRST_COMPLETED)
+                for feito in feitos:
+                    ativos.pop(feito)
+                    falha = feito.result()
+                    if falha:
+                        erros.append(falha)
+                    else:
+                        aceitos += 1
+                while len(ativos) < min(PARALELOS, quantidade) and iniciar_proximo():
+                    pass
         if not job['arquivos']:
             raise ValueError('Sem clipes')
         job['estado'] = 'pronto'
@@ -195,9 +360,14 @@ def processar(job, url, perfil, quantidade, segundos, maximo):
         job['finalizado'] = time.time()
 
 
+def assinatura(id_job, nome, conta, expira):
+    chave = os.environ.get('CLIP_WORKER_TOKEN', '').encode()
+    return hmac.new(chave, f'{id_job}/{nome}/{conta}/{expira}'.encode(), hashlib.sha256).hexdigest()
+
+
 @app.before_request
 def autorizar():
-    if request.path == '/health':
+    if request.path == '/health' or request.path.startswith('/d/'):
         return
     chave = os.environ.get('CLIP_WORKER_TOKEN', '')
     recebido = request.headers.get('Authorization', '')
@@ -222,9 +392,14 @@ def iniciar():
     quantidade = dados.get('quantidade', 3) if perfil else 1
     segundos = dados.get('segundos')
     maximo = dados.get('maximo')
-    if (dados.get('tipo') not in {'perfil', 'video'} or not link_publico(url, perfil) or type(quantidade) is not int
+    inteligente = dados.get('modo') == 'inteligente'
+    momentos = dados.get('momentos')
+    if inteligente and (dados.get('tipo') != 'video' or not link_publico(url) or type(momentos) is not int
+                        or not 1 <= momentos <= MAX_MOMENTOS or type(segundos) is not int or not 10 <= segundos <= 90):
+        return {'erro': 'O corte inteligente aceita o link de um vídeo ou live gravada, de 1 a 10 momentos de 10 a 90 segundos.'}, 400
+    if not inteligente and (dados.get('tipo') not in {'perfil', 'video'} or not link_publico(url, perfil) or type(quantidade) is not int
             or not 1 <= quantidade <= 5 or type(segundos) is not int or segundos != 0 and not 10 <= segundos <= 60
-            or type(maximo) is not int or not 10 <= maximo <= 180):
+            or type(maximo) is not int or not 10 <= maximo <= MAX_ORIGINAL):
         return {'erro': 'Use um perfil público do YouTube ou TikTok, ou um link direto de vídeo compatível. Confira os limites de duração.'}, 400
     conta = request.headers['X-Studio-Account']
     with lock:
@@ -237,7 +412,10 @@ def iniciar():
             return {'erro': 'A fila de clipes está ocupada. Aguarde o lote atual terminar.'}, 429
         job = {'id': secrets.token_hex(16), 'conta': conta, 'estado': 'fila', 'arquivos': []}
         jobs[job['id']] = job
-        executor.submit(processar, job, url, perfil, quantidade, segundos, maximo)
+        if inteligente:
+            executor.submit(processar_inteligente, job, url, momentos, segundos)
+        else:
+            executor.submit(processar, job, url, perfil, quantidade, segundos, maximo)
     return {'id': job['id']}, 202
 
 
@@ -251,7 +429,30 @@ def consultar(id_job):
 @app.get('/jobs/<id_job>')
 def situacao(id_job):
     job = consultar(id_job)
-    return jsonify(estado=job['estado'], arquivos=job['arquivos'] if job['estado'] == 'pronto' else [], erro=job.get('erro'))
+    # Finished clips are listed while the batch is still running, so the portal can download them right away.
+    with lock:
+        arquivos = list(job['arquivos']) if job['estado'] != 'erro' else []
+    return jsonify(estado=job['estado'], arquivos=arquivos, erro=job.get('erro'), etapa=job.get('etapa'),
+                   passo=job.get('passo'), duracao=job.get('duracao'))
+
+
+@app.get('/d/<id_job>/<nome>')
+def baixar_assinado(id_job, nome):
+    """Direct download for the browser, authorized by a short-lived signature issued by the portal."""
+    conta = request.args.get('conta', '')
+    expira = request.args.get('exp', '')
+    sig = request.args.get('sig', '')
+    if (not os.environ.get('CLIP_WORKER_TOKEN') or not uuid.fullmatch(conta) or not expira.isdigit()
+            or int(expira) < time.time() or not re.fullmatch(r'[a-f0-9]{64}', sig)
+            or not secrets.compare_digest(sig, assinatura(id_job, nome, conta, expira))):
+        abort(403)
+    job = jobs.get(id_job)
+    if not job or job['conta'] != conta or not any(a['nome'] == nome for a in job['arquivos']):
+        abort(404)
+    resposta = send_file(base / id_job / nome, mimetype='video/mp4', max_age=0, conditional=True)
+    resposta.headers['Access-Control-Allow-Origin'] = os.environ.get('PORTAL_ORIGIN', '*')
+    resposta.headers['Access-Control-Expose-Headers'] = 'Content-Length, Content-Range'
+    return resposta
 
 
 @app.get('/jobs/<id_job>/<nome>')

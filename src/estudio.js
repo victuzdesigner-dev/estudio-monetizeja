@@ -9,13 +9,13 @@ export function abrirEstudio(conta, voltar, requisitar) {
   const sessao = new AbortController();
   const {signal} = sessao;
   const adicionar = abrirBiblioteca(conta,signal);
-  const abas = [["aba-cortes", "painel-clipes"], ["aba-monetizar", "guia-monetizar"], ["aba-trends", "painel-trends"], ["aba-bonus", "painel-bonus"]];
+  const abas = [["aba-cortes", "painel-clipes"], ["aba-lives", "painel-lives"], ["aba-monetizar", "guia-monetizar"], ["aba-trends", "painel-trends"], ["aba-bonus", "painel-bonus"]];
   const selecionar = id => {
     for (const [aba,painel] of abas) {
       $(painel).hidden = aba !== id;
       $(aba).setAttribute("aria-pressed",String(aba === id));
     }
-    $("titulo-estudio").textContent = $(id).textContent;
+    $("titulo-estudio").textContent = $(id).querySelector("span").textContent;
   };
   abas.forEach(([id]) => {
     $(id).onclick = () => {
@@ -25,7 +25,12 @@ export function abrirEstudio(conta, voltar, requisitar) {
     };
   });
   configurarClipes(requisitar,adicionar,signal);
+  configurarLives(requisitar,adicionar,signal,() => {
+    selecionar("aba-cortes");
+    $("cortes-resultados").scrollIntoView({behavior:"smooth"});
+  });
   renderizarTrends();
+  configurarCopiar();
 
   $("fechar-estudio").onclick = () => {
     sessao.abort();
@@ -40,26 +45,65 @@ export function abrirEstudio(conta, voltar, requisitar) {
   $("titulo-estudio").focus({preventScroll:true});
 }
 
+const svg = (id, classe = "mz-i") => {
+  const ns = "http://www.w3.org/2000/svg";
+  const icone = document.createElementNS(ns,"svg");
+  icone.setAttribute("class",classe);
+  icone.setAttribute("aria-hidden","true");
+  const uso = document.createElementNS(ns,"use");
+  uso.setAttribute("href",`#${id}`);
+  icone.append(uso);
+  return icone;
+};
+const el = (tag, classe, texto) => {
+  const item = document.createElement(tag);
+  if (classe) item.className = classe;
+  if (texto !== undefined) item.textContent = texto;
+  return item;
+};
+
 function renderizarTrends() {
   const lista = $("lista-trends");
   lista.replaceChildren();
   for (const {plataforma,categoria,titulo,dica,url} of trends) {
-    const cartao = document.createElement("article");
-    cartao.className = "trend-cartao";
-    const grupo = document.createElement("span");
-    grupo.textContent = `${plataforma} · ${categoria}`;
-    const nome = document.createElement("h3");
-    nome.textContent = titulo;
-    const resumo = document.createElement("p");
-    resumo.textContent = dica;
-    const link = document.createElement("a");
+    const cartao = el("article","mz-trend");
+    cartao.dataset.plataforma = plataforma.toLowerCase();
+    const topo = el("div","mz-trend-topo");
+    const rede = el("span","mz-rede",plataforma);
+    topo.append(rede,el("span","mz-tag",categoria));
+    const capa = el("div","mz-trend-capa");
+    capa.append(svg("i-play","mz-i mz-trend-play"));
+    const corpo = el("div","mz-trend-corpo");
+    const observar = el("p","mz-trend-dica");
+    observar.prepend(el("strong",undefined,"O que observar: "));
+    observar.append(dica);
+    const link = el("a","mz-botao");
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.textContent = "Assistir ao vídeo ↗";
-    cartao.append(grupo,nome,resumo,link);
+    link.append("Assistir ao vídeo ",svg("i-external"));
+    corpo.append(el("h3",undefined,titulo),observar,link);
+    cartao.append(topo,capa,corpo);
     lista.append(cartao);
   }
+  const proxima = el("article","mz-trend mz-trend-breve");
+  proxima.append(svg("i-calendar"),el("h3",undefined,"Novas referências toda semana"),el("p",undefined,"A seleção é atualizada pela equipe do Estúdio. Volte na próxima semana."));
+  lista.append(proxima);
+}
+
+function configurarCopiar() {
+  document.querySelectorAll("[data-copiar]").forEach(botao => {
+    botao.onclick = async () => {
+      const texto = botao.previousElementSibling?.textContent.trim() || "";
+      try {
+        await navigator.clipboard.writeText(texto);
+        botao.textContent = "Copiado!";
+      } catch {
+        botao.textContent = "Selecione e copie";
+      }
+      setTimeout(() => { botao.textContent = "Copiar"; },1600);
+    };
+  });
 }
 
 function configurarClipes(requisitar, adicionar, signal) {
@@ -81,7 +125,7 @@ function configurarClipes(requisitar, adicionar, signal) {
     $("campo-link-clipe").hidden = campo.disabled = local;
     $("campo-arquivo-clipe").hidden = arquivo.disabled = !local;
     $("ajuda-link-clipe").textContent = local ? "O navegador divide o vídeo automaticamente. Mantenha esta aba aberta até o fim." : perfil ? "TikTok ou YouTube. O Estúdio sorteia vídeos públicos recentes." :
-      "Cole o link de um vídeo público do YouTube, TikTok, Instagram ou Facebook.";
+      "Cole o link de um vídeo público do YouTube, TikTok, Instagram ou Facebook. Para lives e podcasts longos, use Cortes de lives.";
     $("campo-quantidade").hidden = $("quantidade-clipes").disabled = !perfil;
     $("campo-duracao").hidden = $("duracao-corte").disabled = inteiro;
   };
@@ -110,44 +154,171 @@ function configurarClipes(requisitar, adicionar, signal) {
         return;
       }
       if (!lote.id) ({id:lote.id} = await requisitar("/api/clipes-iniciar",dados,signal));
-      const prazo = Date.now() + 12 * 60 * 1000;
+      const prazo = Date.now() + 40 * 60 * 1000;
       let resultado;
       while (Date.now() < prazo) {
         signal.throwIfAborted();
         resultado = await requisitar("/api/clipes-estado",{id:lote.id},signal);
-        if (resultado.estado === "pronto") break;
         if (resultado.estado === "erro") {
           lote = undefined;
           throw Error(resultado.erro || "O servidor não conseguiu cortar esses vídeos.");
         }
-        status.textContent = resultado.estado === "fila" ? "Seu lote está na fila." : "Baixando os vídeos e gerando os clipes…";
-        await new Promise(resolve => setTimeout(resolve,5500));
+        // Clips are downloaded as soon as each original finishes, while the others are still processing.
+        for (const item of resultado.arquivos || []) {
+          if (lote.recebidos.has(item.nome)) continue;
+          status.textContent = `Recebendo clipe ${lote.recebidos.size + 1}…`;
+          const arquivo = await fetch(item.url,{signal,cache:"no-store"});
+          if (!arquivo.ok) throw Error("Não consegui receber o clipe. Clique em Gerar clipes para tentar de novo.");
+          const blob = await arquivo.blob();
+          if (!blob.size) throw Error("O clipe chegou incompleto.");
+          signal.throwIfAborted();
+          const titulo = item.titulo.replace(/[<>:"/\\|?*\x00-\x1f]/g," ").trim().slice(0,80) || "Clipe";
+          adicionar(new Blob([blob],{type:"video/mp4"}),`${titulo} - ${item.nome}`);
+          lote.recebidos.add(item.nome);
+        }
+        if (resultado.estado === "pronto") break;
+        const recebidos = lote.recebidos.size ? ` ${lote.recebidos.size} clipe(s) já na biblioteca.` : "";
+        status.textContent = (resultado.estado === "fila" ? "Seu lote está na fila." : resultado.etapa || "Baixando os vídeos e gerando os clipes…") + recebidos;
+        await new Promise(resolve => setTimeout(resolve,3000));
       }
       if (resultado?.estado !== "pronto") throw Error("O lote ainda está rodando. Use Gerar clipes para consultar o mesmo lote.");
-      for (const [indice,item] of resultado.arquivos.entries()) {
-        if (lote.recebidos.has(item.nome)) continue;
-        status.textContent = `Recebendo clipe ${indice + 1} de ${resultado.arquivos.length}…`;
-        const partes = [];
-        let inicio = 0;
-        let total;
-        do {
-          const parte = await requisitar("/api/clipes-arquivo",{id:lote.id,nome:item.nome,inicio},signal);
-          if (!parte.blob.size || (total !== undefined && total !== parte.total)) throw Error("O clipe chegou incompleto.");
-          partes.push(parte.blob);
-          inicio += parte.blob.size;
-          total = parte.total;
-        } while (inicio < total);
-        if (inicio !== total) throw Error("O clipe chegou incompleto.");
-        signal.throwIfAborted();
-        const titulo = item.titulo.replace(/[<>:"/\\|?*\x00-\x1f]/g," ").trim().slice(0,80) || "Clipe";
-        adicionar(new Blob(partes,{type:"video/mp4"}),`${titulo} - ${item.nome}`);
-        lote.recebidos.add(item.nome);
-      }
-      status.textContent = `${resultado.arquivos.length} clipes adicionados à biblioteca.`;
+      status.textContent = `${lote.recebidos.size} clipes adicionados à biblioteca.`;
       lote = undefined;
     } catch (erro) {
       if (!signal.aborted) status.textContent = dados.tipo === "arquivo" ? erro.message : `${erro.message} Se você tem o vídeo, use Arquivo de vídeo para cortá-lo automaticamente.`;
     } finally {
+      ocupado = false;
+      if (!signal.aborted) botao.disabled = false;
+    }
+  };
+}
+
+const limparNome = texto => texto.replace(/[<>:"/\\|?*\x00-\x1f]/g," ").trim().slice(0,80) || "Clipe";
+const tempoTexto = total => {
+  const s = Math.max(0,Math.floor(total));
+  const h = Math.floor(s/3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}h${String(m).padStart(2,"0")}` : `${m}:${String(x).padStart(2,"0")}`;
+};
+
+function configurarLives(requisitar, adicionar, signal, verBiblioteca) {
+  const form = $("form-lives");
+  const botao = $("gerar-lives");
+  const progresso = $("lv-progresso");
+  const resultado = $("lv-resultado");
+  const cards = $("lv-cards");
+  const linha = $("lv-linha");
+  const status = $("lv-status");
+  const urls = [];
+  let ocupado = false;
+  signal.addEventListener("abort",() => urls.forEach(url => URL.revokeObjectURL(url)),{once:true});
+  $("lv-ver-biblioteca").onclick = verBiblioteca;
+  const marcarPasso = passo => progresso.querySelectorAll("[data-passo]").forEach(etapa => {
+    const numero = Number(etapa.dataset.passo);
+    etapa.dataset.estado = numero < passo ? "feito" : numero === passo ? "ativo" : "";
+  });
+
+  const mostrarMomento = (item, blob, link, duracao) => {
+    const url = URL.createObjectURL(blob);
+    urls.push(url);
+    const nota = Number.isFinite(item.nota) ? item.nota : 0;
+    const card = el("article","lv-card");
+    card.dataset.nota = nota;
+    const midia = el("div","lv-midia");
+    const video = document.createElement("video");
+    Object.assign(video,{src:url,preload:"metadata",controls:true,playsInline:true});
+    const selo = el("span","lv-nota");
+    selo.append(svg("i-zap"),String(nota));
+    midia.append(video,selo,el("span","lv-hora",`aos ${tempoTexto(item.inicio || 0)}`));
+    const corpo = el("div","lv-corpo");
+    const acoes = el("div","lv-acoes");
+    const baixar = el("a","mz-botao");
+    baixar.href = url;
+    baixar.download = `${limparNome(item.titulo)}.mp4`;
+    baixar.append(svg("i-download")," Baixar");
+    acoes.append(baixar);
+    try {
+      const origem = new URL(link);
+      origem.searchParams.set("t",`${Math.floor(item.inicio || 0)}s`);
+      const ver = el("a","lv-secundario");
+      ver.href = origem.href;
+      ver.target = "_blank";
+      ver.rel = "noopener noreferrer";
+      ver.append("Ver na live ",svg("i-external"));
+      acoes.append(ver);
+    } catch { /* The link was validated by the server; without it the card simply has no shortcut. */ }
+    corpo.append(el("h4",undefined,item.titulo.replace(/\s*\([^)]*\)$/,"")),acoes);
+    card.append(midia,corpo);
+    // Highest score first, like a ranking of the live's best moments.
+    const depois = [...cards.children].find(outro => Number(outro.dataset.nota) < nota);
+    cards.insertBefore(card,depois || null);
+    if (duracao > 0 && Number.isFinite(item.inicio)) {
+      const marca = el("span","lv-marca");
+      marca.style.left = `${Math.min(100,Math.max(0,item.inicio / duracao * 100))}%`;
+      marca.append(svg("i-zap"),String(nota));
+      linha.append(marca);
+    }
+  };
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (ocupado) return;
+    const dados = {
+      tipo:"video",modo:"inteligente",url:$("link-live").value.trim(),maximo:600,
+      momentos:Number(form.elements["lv-momentos"].value),segundos:Number(form.elements["lv-duracao"].value),
+      direitos:$("direitos-lives").checked,
+    };
+    ocupado = true;
+    botao.disabled = true;
+    delete progresso.dataset.erro;
+    progresso.hidden = false;
+    resultado.hidden = true;
+    cards.replaceChildren();
+    linha.querySelectorAll(".lv-marca").forEach(marca => marca.remove());
+    status.textContent = "";
+    $("lv-progresso-titulo").textContent = "Analisando a live";
+    marcarPasso(1);
+    const inicio = Date.now();
+    const segundos = () => Math.round((Date.now() - inicio) / 1000);
+    $("lv-tempo").textContent = "0 s";
+    const relogio = setInterval(() => { $("lv-tempo").textContent = `${segundos()} s`; },1000);
+    progresso.scrollIntoView({behavior:"smooth",block:"nearest"});
+    const recebidos = new Set();
+    try {
+      const {id} = await requisitar("/api/clipes-iniciar",dados,signal);
+      const prazo = Date.now() + 30 * 60 * 1000;
+      let lote;
+      while (Date.now() < prazo) {
+        signal.throwIfAborted();
+        lote = await requisitar("/api/clipes-estado",{id},signal);
+        if (lote.estado === "erro") throw Error(lote.erro || "Não consegui analisar essa live.");
+        if (lote.passo) marcarPasso(lote.passo);
+        $("lv-etapa-download").textContent = lote.passo === 4 && lote.etapa ? lote.etapa : "Só os momentos escolhidos";
+        for (const item of lote.arquivos || []) {
+          if (recebidos.has(item.nome)) continue;
+          const resposta = await fetch(item.url,{signal,cache:"no-store"});
+          if (!resposta.ok) throw Error("Não consegui receber um dos cortes. Tente de novo.");
+          const blob = new Blob([await resposta.blob()],{type:"video/mp4"});
+          signal.throwIfAborted();
+          recebidos.add(item.nome);
+          adicionar(blob,`${limparNome(item.titulo)} - ${item.nome}`);
+          mostrarMomento(item,blob,dados.url,lote.duracao);
+          resultado.hidden = false;
+          $("lv-resumo").textContent = `${recebidos.size} momento(s) prontos até agora.`;
+        }
+        if (lote.estado === "pronto") break;
+        await new Promise(resolve => setTimeout(resolve,2000));
+      }
+      if (lote?.estado !== "pronto") throw Error("A análise ainda está rodando. Tente de novo em alguns minutos.");
+      progresso.hidden = true;
+      $("lv-resumo").textContent = `${recebidos.size} momento(s) encontrados em ${segundos()} s, do maior para o menor. Os cortes também ficam salvos na biblioteca.`;
+    } catch (erro) {
+      if (!signal.aborted) {
+        progresso.dataset.erro = "1";
+        $("lv-progresso-titulo").textContent = "Não deu certo desta vez";
+        status.textContent = erro.message;
+      }
+    } finally {
+      clearInterval(relogio);
       ocupado = false;
       if (!signal.aborted) botao.disabled = false;
     }
