@@ -1,7 +1,10 @@
 #!/bin/sh
 # Opens Cloudflare WARP as a local HTTP proxy for YouTube requests, then starts the worker.
 # Set WARP=0 to disable it. If WARP can't start, the worker runs without a proxy as before.
-if [ "${WARP:-1}" = "1" ] && command -v wgcf >/dev/null && command -v wireproxy >/dev/null; then
+# A residential proxy set in YOUTUBE_PROXY (http://user:password@host:port) takes priority.
+if [ -n "$YOUTUBE_PROXY" ]; then
+  echo "Proxy residencial ativo para o YouTube"
+elif [ "${WARP:-1}" = "1" ] && command -v wgcf >/dev/null && command -v wireproxy >/dev/null; then
   pasta="$(mktemp -d)"
   if (cd "$pasta" && wgcf register --accept-tos >/dev/null 2>&1 && wgcf generate >/dev/null 2>&1); then
     { cat "$pasta/wgcf-profile.conf"; printf '\n[http]\nBindAddress = 127.0.0.1:40001\n'; } > "$pasta/wireproxy.conf"
