@@ -1,4 +1,5 @@
 import { abrirBiblioteca } from "./biblioteca.js";
+import { cortarArquivo } from "./corte-arquivo.js";
 
 const $ = id => document.getElementById(id);
 const estudio = $("estudio-web");
@@ -37,16 +38,20 @@ function configurarClipes(requisitar, adicionar, signal) {
   const fechar = $("fechar-lote");
   const status = $("status-corte");
   const campo = $("link-clipe");
+  const arquivo = $("arquivo-clipe");
   const modo = $("modo-corte");
   const ativo = () => form.elements["origem-clipe"].value;
   let lote;
   let ocupado = false;
   const salvarEstado = () => {
     const perfil = ativo() === "perfil";
+    const local = ativo() === "arquivo";
     const inteiro = modo.value === "inteiro";
     $("rotulo-link-clipe").textContent = perfil ? "Link do perfil" : "Link do vídeo";
     campo.placeholder = perfil ? "https://www.tiktok.com/@perfil" : "https://www.youtube.com/watch?v=…";
-    $("ajuda-link-clipe").textContent = perfil ? "TikTok ou YouTube. O Estúdio sorteia vídeos públicos recentes." :
+    $("campo-link-clipe").hidden = campo.disabled = local;
+    $("campo-arquivo-clipe").hidden = arquivo.disabled = !local;
+    $("ajuda-link-clipe").textContent = local ? "O navegador divide o vídeo automaticamente. Mantenha esta aba aberta até o fim." : perfil ? "TikTok ou YouTube. O Estúdio sorteia vídeos públicos recentes." :
       "Cole o link de um vídeo público do YouTube, TikTok, Instagram ou Facebook.";
     $("campo-quantidade").hidden = $("quantidade-clipes").disabled = !perfil;
     $("campo-duracao").hidden = $("duracao-corte").disabled = inteiro;
@@ -55,7 +60,7 @@ function configurarClipes(requisitar, adicionar, signal) {
   form.reset();
   salvarEstado();
   form.hidden = true;
-  $("novo-lote").onclick = () => { form.hidden = false; campo.focus(); };
+  $("novo-lote").onclick = () => { form.hidden = false; (ativo() === "arquivo" ? arquivo : campo).focus(); };
   fechar.onclick = () => { form.hidden = true; $("novo-lote").focus(); };
   signal.addEventListener("abort",() => { status.textContent = ""; form.hidden = true; botao.disabled = false; },{once:true});
   form.onsubmit = async event => {
@@ -72,6 +77,13 @@ function configurarClipes(requisitar, adicionar, signal) {
     botao.disabled = true;
     status.textContent = "Enviando o link para processamento…";
     try {
+      if (dados.tipo === "arquivo") {
+        status.textContent = "Gerando cortes no navegador. Mantenha esta aba aberta.";
+        const total = await cortarArquivo(arquivo.files[0],dados.segundos,dados.maximo,signal,adicionar);
+        status.textContent = `${total} arquivo(s) disponível(is) na biblioteca.`;
+        form.hidden = true;
+        return;
+      }
       if (!lote.id) ({id:lote.id} = await requisitar("/api/clipes-iniciar",dados,signal));
       const prazo = Date.now() + 12 * 60 * 1000;
       let resultado;
@@ -110,7 +122,7 @@ function configurarClipes(requisitar, adicionar, signal) {
       lote = undefined;
       form.hidden = true;
     } catch (erro) {
-      if (!signal.aborted) status.textContent = erro.message;
+      if (!signal.aborted) status.textContent = dados.tipo === "arquivo" ? erro.message : `${erro.message} Se você tem o vídeo, use Arquivo de vídeo para cortá-lo automaticamente.`;
     } finally {
       ocupado = false;
       if (!signal.aborted) botao.disabled = false;

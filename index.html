@@ -131,8 +131,10 @@
         <div class="clipes-origem" aria-label="Origem dos vídeos">
           <label><input type="radio" name="origem-clipe" value="perfil" checked> Perfil ou canal</label>
           <label><input type="radio" name="origem-clipe" value="video"> Vídeo individual</label>
+          <label><input type="radio" name="origem-clipe" value="arquivo"> Arquivo de vídeo</label>
         </div>
-        <label><span id="rotulo-link-clipe">Link do perfil</span><input id="link-clipe" type="url" required maxlength="1200" placeholder="https://www.tiktok.com/@perfil"></label>
+        <label id="campo-link-clipe"><span id="rotulo-link-clipe">Link do perfil</span><input id="link-clipe" type="url" required maxlength="1200" placeholder="https://www.tiktok.com/@perfil"></label>
+        <label id="campo-arquivo-clipe" hidden>Arquivo de vídeo <input id="arquivo-clipe" type="file" accept="video/*" required disabled></label>
         <p id="ajuda-link-clipe">Use um perfil público do TikTok ou um canal do YouTube. O Estúdio sorteia os vídeos recentes.</p>
         <div class="clipes-campos">
           <label id="campo-quantidade">Vídeos por lote <input id="quantidade-clipes" type="number" min="1" max="5" value="3" required></label>
