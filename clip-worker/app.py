@@ -73,10 +73,15 @@ def executar(args, prazo):
 
 
 def ytdlp(opcoes, url, segundos):
+    # YouTube blocks datacenter IPs, so its requests (ffmpeg section downloads included) go
+    # through the local WARP proxy started by iniciar.sh. Other sites connect directly.
+    proxy = os.environ.get('YOUTUBE_PROXY', '')
+    youtube = (urlsplit(url).hostname or '').endswith(('youtube.com', 'youtu.be'))
+    via = ['--proxy', proxy] if proxy and youtube else []
     return executar([sys.executable, str(Path(__file__).with_name('extrair.py')), '--ignore-config', '--no-plugin-dirs',
                      '--use-extractors', 'youtube.*,tiktok.*,instagram.*,facebook.*', '--js-runtimes', 'node',
                      '--no-remote-components', '--socket-timeout', '12', '--retries', '1', '--no-warnings',
-                     *opcoes, '--', url], segundos).stdout
+                     *via, *opcoes, '--', url], segundos).stdout
 
 
 def listar(url, quantidade, maximo):
