@@ -84,12 +84,22 @@ def duracao(arquivo):
                            '-show_entries', 'format=duration', '-of', 'csv=p=0', str(arquivo)], 15).stdout)
 
 
-def renderizar(origem, destino, inicio, fim):
+def compativel_mp4(origem):
+    info = executar(['ffprobe', '-v', 'error', '-protocol_whitelist', 'file,pipe', '-show_entries',
+                     'stream=codec_type,codec_name', '-of', 'json', str(origem)], 15)
+    streams = json.loads(info.stdout)['streams']
+    videos = [s for s in streams if s.get('codec_type') == 'video']
+    return bool(videos and videos[0].get('codec_name') == 'h264' and
+                all(s.get('codec_name') == 'aac' for s in streams if s.get('codec_type') == 'audio'))
+
+
+def renderizar(origem, destino, inicio, fim, copiar):
+    codecs = ['-c', 'copy', '-avoid_negative_ts', 'make_zero'] if copiar else [
+        '-vf', "scale='min(480,iw)':-2", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25',
+        '-maxrate', '1600k', '-bufsize', '3200k', '-threads', '2', '-c:a', 'aac', '-b:a', '96k']
     executar(['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe',
               '-ss', str(inicio), '-i', str(origem), '-t', str(fim - inicio), '-map', '0:v:0', '-map', '0:a?',
-              '-vf', "scale='min(720,iw)':-2", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25',
-              '-maxrate', '2100k', '-bufsize', '4200k', '-threads', '2', '-c:a', 'aac', '-b:a', '96k',
-              '-movflags', '+faststart', str(destino)], 100)
+              *codecs, '-movflags', '+faststart', str(destino)], 100)
 
 
 def diagnosticar(falha, etapa):
@@ -143,7 +153,7 @@ def processar(job, url, perfil, quantidade, segundos, maximo):
                     continue
                 etapa = 'download'
                 ytdlp(['--no-playlist', '--no-part', '--max-filesize', '100M', '--downloader', 'native',
-                       '-f', 'b[height<=720][protocol=https]/bv[height<=720][protocol=https]+ba[protocol=https]/b[protocol=https]',
+                       '-f', 'b[vcodec^=avc][acodec^=mp4a][height<=1280][protocol=https]/b[height<=1280][protocol=https]/bv[height<=1280][protocol=https]+ba[protocol=https]/b[protocol=https]',
                        '--merge-output-format', 'mp4', '-o', f'{prefixo}.%(ext)s'], link, 90)
                 origem = next(f for f in pasta.glob(f'{prefixo.name}.*') if f.is_file())
                 total = duracao(origem)
@@ -151,13 +161,14 @@ def processar(job, url, perfil, quantidade, segundos, maximo):
                     erros.append(('duracao', f'Use um vídeo gravado de até {maximo} segundos.'))
                     continue
                 etapa = 'recorte'
+                copiar = compativel_mp4(origem)
                 intervalos = [(0, total)] if not segundos else [(i, min(i+segundos,total)) for i in range(0, int(total+0.999), segundos)]
                 for parte, (inicio, fim) in enumerate(intervalos, 1):
                     if fim <= inicio or len(job['arquivos']) >= 18:
                         break
                     nome = f'video-{indice+1}-clipe-{parte}.mp4'
                     destino = pasta / nome
-                    renderizar(origem, destino, inicio, fim)
+                    renderizar(origem, destino, inicio, fim, copiar)
                     job['arquivos'].append({'nome': nome, 'titulo': str(meta.get('title') or 'Vídeo')[:150], 'origem': link})
                 aceitos += 1
             except (OSError, ValueError, StopIteration, subprocess.SubprocessError) as falha:
