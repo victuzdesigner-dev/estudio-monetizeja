@@ -521,3 +521,38 @@ input{min-height:42px;padding:8px 11px;background:#110f0d;border:1px solid #6345
   .lv-card:hover { transform: none; }
 }
 #estudio-web .estudio-abas button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Cortes de lives: versão 9:16 */
+.lv-reels-barra { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1rem; padding: .9rem 1rem; border: 1px solid #5c3524; border-radius: 14px; background: linear-gradient(120deg,#2a1912,#18161b 70%); }
+.lv-reels-info { display: flex; flex: 1 1 260px; align-items: center; gap: .7rem; min-width: 0; }
+.lv-reels-info > .mz-i { width: 2.2rem; height: 2.2rem; padding: .5rem; border-radius: 11px; background: #ff6b2c24; color: var(--orange-hi); }
+.lv-reels-info div { display: grid; gap: .1rem; }
+.lv-reels-info span { color: var(--studio-muted); font-size: .8rem; line-height: 1.35; }
+.lv-layout { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0; padding: 0; border: 0; }
+#estudio-web .lv-layout label { display: block; cursor: pointer; }
+.lv-layout input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.lv-layout span { display: inline-flex; align-items: center; gap: .5rem; padding: .38rem .75rem .38rem .45rem; border: 1px solid var(--studio-line); border-radius: 999px; background: #17151a; color: #d6d2dc; font-size: .83rem; font-weight: 700; }
+.lv-layout input:checked + span { border-color: var(--orange); background: #ff6b2c24; color: var(--orange-hi); }
+.lv-layout input:focus-visible + span { outline: 2px solid var(--orange-hi); outline-offset: 2px; }
+/* Small phone-shaped previews of each layout */
+.lv-mini { position: relative; display: block; width: 14px; height: 24px; overflow: hidden; border: 1.5px solid currentColor; border-radius: 3px; }
+.lv-mini::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 7px; transform: translateY(-50%); background: currentColor; }
+.lv-mini-desfocado { background: color-mix(in srgb, currentColor 30%, transparent); }
+.lv-mini-recorte::after { top: 0; height: 100%; transform: none; opacity: .75; }
+.lv-reels { display: grid; gap: .45rem; padding-top: .75rem; border-top: 1px dashed var(--studio-line); }
+#estudio-web button.lv-reels-botao { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 40px; padding: .5rem .9rem; border: 1px solid #6b3e2a; border-radius: 10px; background: #2a1d17; color: var(--orange-hi); font-size: .9rem; font-weight: 750; }
+#estudio-web button.lv-reels-botao:hover { border-color: var(--orange); background: #3a2418; }
+.lv-reels-texto { color: var(--studio-muted); font-size: .8rem; }
+.lv-reels-texto:empty { display: none; }
+.lv-barra { height: 6px; overflow: hidden; border-radius: 99px; background: #2a2430; }
+.lv-barra span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg,var(--orange),#ffb27a); transition: width .3s linear; }
+.lv-verticais { display: grid; gap: .4rem; }
+.lv-verticais:empty { display: none; }
+#estudio-web .lv-baixar-vertical { justify-self: stretch; justify-content: center; font-size: .88rem; }
+.lv-midia-vertical video { object-fit: contain; }
+.lv-midia-vertical::after { content: "9:16"; position: absolute; left: .6rem; bottom: 3.2rem; padding: .15rem .5rem; border-radius: 999px; background: var(--orange); color: #210c05; font-size: .72rem; font-weight: 800; }
+.lv-opcoes label, .lv-layout label { position: relative; }
+.lv-opcoes input, .lv-layout input { top: 0; left: 0; }
+.lv-linha { height: 84px; }
+.lv-marca-alta { bottom: 54px; }
+.lv-marca-alta::after { height: 40px; }

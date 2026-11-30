@@ -1,5 +1,6 @@
 import { abrirBiblioteca } from "./biblioteca.js";
 import { cortarArquivo } from "./corte-arquivo.js";
+import { converterVertical, suportaVertical } from "./vertical.js";
 import trends from "./trends.json";
 
 const $ = id => document.getElementById(id);
@@ -212,6 +213,58 @@ function configurarLives(requisitar, adicionar, signal, verBiblioteca) {
   let ocupado = false;
   signal.addEventListener("abort",() => urls.forEach(url => URL.revokeObjectURL(url)),{once:true});
   $("lv-ver-biblioteca").onclick = verBiblioteca;
+
+  // 9:16 conversions run one at a time: each plays the clip in real time in this tab.
+  const verticais = suportaVertical();
+  let fila = Promise.resolve();
+  const nomesLayout = {desfocado:"fundo desfocado",recorte:"recorte central"};
+  const layoutEscolhido = () => form.elements["lv-layout"]?.value || $("lv-reels-barra").querySelector("input:checked").value;
+  $("lv-reels-barra").hidden = !verticais;
+  const converter = card => {
+    const dados = card.lvDados;
+    const layout = layoutEscolhido();
+    if (!dados || card.dataset.convertendo) return fila;
+    card.dataset.convertendo = layout;
+    const botao = card.querySelector(".lv-reels-botao");
+    const barra = card.querySelector(".lv-barra");
+    const texto = card.querySelector(".lv-reels-texto");
+    botao.disabled = true;
+    barra.hidden = false;
+    barra.firstChild.style.width = "0%";
+    texto.textContent = "Na fila para converter…";
+    fila = fila.then(async () => {
+      try {
+        signal.throwIfAborted();
+        texto.textContent = `Convertendo em ${nomesLayout[layout]}…`;
+        const {blob,extensao} = await converterVertical(dados.blob,layout,(progresso,pausado) => {
+          barra.firstChild.style.width = `${Math.round(progresso * 100)}%`;
+          texto.textContent = pausado ? "Pausado: volte para esta aba para continuar a conversão." :
+            `Convertendo em ${nomesLayout[layout]}… ${Math.round(progresso * 100)}%`;
+        },signal);
+        const url = URL.createObjectURL(blob);
+        urls.push(url);
+        const nome = `${dados.nome} - 9x16 ${layout}.${extensao}`;
+        adicionar(blob,nome);
+        const link = el("a","mz-botao lv-baixar-vertical");
+        link.href = url;
+        link.download = nome;
+        link.append(svg("i-download"),` Baixar 9:16 · ${nomesLayout[layout]}`);
+        card.querySelector(".lv-verticais").append(link);
+        const video = card.querySelector("video");
+        video.src = url;
+        card.querySelector(".lv-midia").classList.add("lv-midia-vertical");
+        texto.textContent = "Pronto. Também salvo na biblioteca.";
+      } catch (erro) {
+        if (!signal.aborted) texto.textContent = erro?.name === "NotSupportedError" ? "Este navegador não converte vídeo. Use o Chrome ou o Edge." : (erro?.message || "Não consegui converter este clipe.");
+      } finally {
+        delete card.dataset.convertendo;
+        barra.hidden = true;
+        botao.disabled = false;
+      }
+    });
+    return fila;
+  };
+  $("lv-todos-reels").onclick = () => cards.querySelectorAll(".lv-card").forEach(converter);
   const marcarPasso = passo => progresso.querySelectorAll("[data-passo]").forEach(etapa => {
     const numero = Number(etapa.dataset.passo);
     etapa.dataset.estado = numero < passo ? "feito" : numero === passo ? "ativo" : "";
@@ -247,13 +300,30 @@ function configurarLives(requisitar, adicionar, signal, verBiblioteca) {
       acoes.append(ver);
     } catch { /* The link was validated by the server; without it the card simply has no shortcut. */ }
     corpo.append(el("h4",undefined,item.titulo.replace(/\s*\([^)]*\)$/,"")),acoes);
+    if (verticais) {
+      card.lvDados = {blob,nome:limparNome(item.titulo)};
+      const reels = el("div","lv-reels");
+      const botaoReels = el("button","lv-reels-botao");
+      botaoReels.type = "button";
+      botaoReels.append(svg("i-phone")," Reels 9:16");
+      botaoReels.onclick = () => converter(card);
+      const barra = el("div","lv-barra");
+      barra.hidden = true;
+      barra.append(el("span"));
+      reels.append(botaoReels,el("span","lv-reels-texto"),barra,el("div","lv-verticais"));
+      corpo.append(reels);
+    }
     card.append(midia,corpo);
     // Highest score first, like a ranking of the live's best moments.
     const depois = [...cards.children].find(outro => Number(outro.dataset.nota) < nota);
     cards.insertBefore(card,depois || null);
     if (duracao > 0 && Number.isFinite(item.inicio)) {
       const marca = el("span","lv-marca");
-      marca.style.left = `${Math.min(100,Math.max(0,item.inicio / duracao * 100))}%`;
+      const posicao = Math.min(100,Math.max(0,item.inicio / duracao * 100));
+      marca.style.left = `${posicao}%`;
+      // Neighbouring moments go on a second row so their score badges don't overlap.
+      const vizinha = [...linha.querySelectorAll(".lv-marca:not(.lv-marca-alta)")].some(outra => Math.abs(parseFloat(outra.style.left) - posicao) < 7);
+      if (vizinha) marca.classList.add("lv-marca-alta");
       marca.append(svg("i-zap"),String(nota));
       linha.append(marca);
     }
