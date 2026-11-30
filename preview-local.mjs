@@ -7,6 +7,12 @@ const files = new Map([
   ["/estudio.jpg", "image/jpeg"],
   ["/exemplo-novelinha.webp", "image/webp"],
   ["/exemplo-corte.webp", "image/webp"],
+  ["/hero-criadores.webp", "image/webp"],
+  ["/cena-citrica.webp", "image/webp"],
+  ["/bonus-estudio.webp", "image/webp"],
+  ["/fluxo-origem.webp", "image/webp"],
+  ["/fluxo-ajustes.webp", "image/webp"],
+  ["/fluxo-biblioteca.webp", "image/webp"],
 ]);
 createServer(async (request, response) => {
   try {
@@ -21,4 +27,6 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(503).end("Execute npm run build antes de abrir a demonstração.");
   }
-}).listen(5056, "127.0.0.1", () => console.log("http://127.0.0.1:5056"));
+}).listen(Number(process.argv[2]) || 5056, "127.0.0.1", function () {
+  console.log(`http://127.0.0.1:${this.address().port}`);
+});

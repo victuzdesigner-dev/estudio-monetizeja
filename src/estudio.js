@@ -9,7 +9,7 @@ export function abrirEstudio(conta, voltar, requisitar) {
   const sessao = new AbortController();
   const {signal} = sessao;
   const adicionar = abrirBiblioteca(conta,signal);
-  const abas = [["aba-cortes", "painel-clipes"], ["aba-monetizar", "guia-monetizar"], ["aba-trends", "painel-trends"]];
+  const abas = [["aba-cortes", "painel-clipes"], ["aba-monetizar", "guia-monetizar"], ["aba-trends", "painel-trends"], ["aba-bonus", "painel-bonus"]];
   const selecionar = id => {
     for (const [aba,painel] of abas) {
       $(painel).hidden = aba !== id;
@@ -17,7 +17,13 @@ export function abrirEstudio(conta, voltar, requisitar) {
     }
     $("titulo-estudio").textContent = $(id).textContent;
   };
-  abas.forEach(([id]) => { $(id).onclick = () => selecionar(id); });
+  abas.forEach(([id]) => {
+    $(id).onclick = () => {
+      selecionar(id);
+      $("titulo-estudio").focus({preventScroll:true});
+      window.scrollTo(0,0);
+    };
+  });
   configurarClipes(requisitar,adicionar,signal);
   renderizarTrends();
 
