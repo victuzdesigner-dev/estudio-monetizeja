@@ -124,7 +124,8 @@ def processar(job, url, perfil, quantidade, segundos, maximo):
             etapa = 'leitura'
             try:
                 meta = json.loads(ytdlp(['--no-playlist', '--skip-download', '-J'], link, 40))
-                if meta.get('is_live') or not 0 < (meta.get('duration') or 0) <= maximo:
+                informada = meta.get('duration')
+                if meta.get('is_live') or (isinstance(informada, (int, float)) and informada > maximo):
                     erros.append(('duracao', f'Use um vídeo gravado de até {maximo} segundos.'))
                     continue
                 etapa = 'download'
