@@ -139,6 +139,14 @@ def cortar(origem, pasta, numero, segundos, total):
     return [f.name for f in clipes]
 
 
+def detalhe(falha):
+    """Last yt-dlp/ffmpeg error line for the logs only, with links removed."""
+    saida = str(getattr(falha, 'stderr', '') or '')
+    linhas = [l for l in saida.splitlines() if 'ERROR' in l] or saida.strip().splitlines()[-1:]
+    texto = re.sub(r'https?://\S+', '<url>', ' | '.join(linhas[-2:]))
+    return texto[:400] or type(falha).__name__
+
+
 def diagnosticar(falha, etapa):
     saida = str(getattr(falha, 'stderr', '') or '').lower()
     if 'not a bot' in saida or 'sign in' in saida or 'login required' in saida or 'requires authentication' in saida:
@@ -206,7 +214,7 @@ def baixar_e_cortar(job, pasta, indice, link, segundos, maximo):
         return None
     except (OSError, ValueError, StopIteration, subprocess.SubprocessError) as falha:
         codigo, mensagem = diagnosticar(falha, etapa)
-        app.logger.warning('Lote %s: etapa=%s motivo=%s', job['id'], etapa, codigo)
+        app.logger.warning('Lote %s: etapa=%s motivo=%s detalhe=%s', job['id'], etapa, codigo, detalhe(falha))
         return codigo, mensagem
     finally:
         for entrada in pasta.glob(f'{prefixo.name}.*'):
@@ -227,7 +235,7 @@ def ler_sinais(meta, url, pasta):
                   url, 240)
         except subprocess.SubprocessError as falha:
             # A slow chat replay shouldn't sink the batch: whatever was saved is still used.
-            app.logger.warning('Sinais incompletos: %s', type(falha).__name__)
+            app.logger.warning('Sinais incompletos: %s', detalhe(falha))
     legendas = []
     for arquivo in pasta.glob('sinais.*.json3'):
         legendas = legendas_json3(arquivo.read_text(encoding='utf-8', errors='replace'))
@@ -283,7 +291,7 @@ def processar_inteligente(job, url, quantidade, segundos):
                                             'titulo': f"{momento['titulo']} ({momento_texto(momento['inicio'])})"[:150]})
             except (OSError, StopIteration, subprocess.SubprocessError) as falha:
                 codigo, _ = diagnosticar(falha, etapa)
-                app.logger.warning('Lote %s: momento=%s motivo=%s', job['id'], numero, codigo)
+                app.logger.warning('Lote %s: momento=%s motivo=%s detalhe=%s', job['id'], numero, codigo, detalhe(falha))
             finally:
                 for entrada in pasta.glob(f'{prefixo.name}.*'):
                     entrada.unlink(missing_ok=True)
@@ -296,7 +304,7 @@ def processar_inteligente(job, url, quantidade, segundos):
     except (ValueError, OSError, subprocess.SubprocessError) as falha:
         codigo, job['erro'] = diagnosticar(falha, etapa)
         job['estado'] = 'erro'
-        app.logger.warning('Lote %s: inteligente etapa=%s motivo=%s', job['id'], etapa, codigo)
+        app.logger.warning('Lote %s: inteligente etapa=%s motivo=%s detalhe=%s', job['id'], etapa, codigo, detalhe(falha))
     finally:
         job.pop('etapa', None)
         job.pop('passo', None)
@@ -353,7 +361,7 @@ def processar(job, url, perfil, quantidade, segundos, maximo):
             job['erro'] = next((msg for codigo, msg in erros if codigo != 'duracao'), erros[0][1])
         elif isinstance(falha, subprocess.SubprocessError):
             codigo, job['erro'] = diagnosticar(falha, 'perfil')
-            app.logger.warning('Lote %s: etapa=perfil motivo=%s', job['id'], codigo)
+            app.logger.warning('Lote %s: etapa=perfil motivo=%s detalhe=%s', job['id'], codigo, detalhe(falha))
         else:
             job['erro'] = 'Nenhum vídeo público disponível dentro do limite de duração. Confira o perfil e o limite escolhido.'
     finally:
