@@ -77,6 +77,26 @@ def executar(args, prazo):
 COOKIES_YOUTUBE = Path(os.environ.get('YOUTUBE_COOKIES', '/etc/secrets/youtube-cookies.txt'))
 
 
+def situacao_cookies():
+    """Describe the cookie file for the startup log: presence, access and counts, never values."""
+    if not COOKIES_YOUTUBE.exists():
+        return 'ausente'
+    try:
+        linhas = COOKIES_YOUTUBE.read_text(encoding='utf-8', errors='replace').splitlines()
+    except OSError as falha:
+        return f'sem leitura ({type(falha).__name__})'
+    cookies = [l.split('\t') for l in linhas if l and (not l.startswith('#') or l.startswith('#HttpOnly_'))]
+    validos = [c for c in cookies if len(c) >= 7]
+    nomes = {c[5] for c in validos if 'youtube.com' in c[0]}
+    login = sorted(n for n in ('SID', '__Secure-3PSID', 'SAPISID', 'LOGIN_INFO') if n in nomes)
+    cabecalho = bool(linhas) and 'Netscape' in linhas[0]
+    return (f'{len(validos)} cookies, {len(nomes)} nomes do youtube.com, cabeçalho Netscape={cabecalho}, '
+            f'login={",".join(login) or "nenhum"}, linhas fora do formato={len(cookies) - len(validos)}')
+
+
+print(f'Cookies do YouTube: {situacao_cookies()}', flush=True)
+
+
 def ytdlp(opcoes, url, segundos):
     # YouTube blocks datacenter IPs, so its requests (ffmpeg section downloads included) go
     # through the local WARP proxy started by iniciar.sh. Other sites connect directly.
