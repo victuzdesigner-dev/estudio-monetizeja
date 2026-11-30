@@ -6,7 +6,8 @@ if [ -n "$YOUTUBE_PROXY" ]; then
   echo "Proxy residencial ativo para o YouTube"
 elif [ "${WARP:-1}" = "1" ] && command -v wgcf >/dev/null && command -v wireproxy >/dev/null; then
   pasta="$(mktemp -d)"
-  if (cd "$pasta" && wgcf register --accept-tos >/dev/null 2>&1 && wgcf generate >/dev/null 2>&1); then
+  if (cd "$pasta" && wgcf register --accept-tos >/dev/null 2>&1 && wgcf generate >/dev/null 2>&1) \
+     && python warp_ipv4.py "$pasta/wgcf-profile.conf"; then
     { cat "$pasta/wgcf-profile.conf"; printf '\n[http]\nBindAddress = 127.0.0.1:40001\n'; } > "$pasta/wireproxy.conf"
     wireproxy -s -c "$pasta/wireproxy.conf" &
     export YOUTUBE_PROXY="http://127.0.0.1:40001"
