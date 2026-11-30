@@ -102,11 +102,24 @@ def diagnosticar(falha, etapa):
         return 'configuracao', 'O serviço de clipes precisa de um ajuste na configuração do importador.'
     if 'javascript runtime' in saida or 'challenge solving' in saida or 'requested format is not available' in saida:
         return 'formato', 'O importador não encontrou um formato de vídeo compatível para este link.'
+    if 'unable to extract webpage video data' in saida or 'unable to extract' in saida:
+        return 'extracao', 'O TikTok não entregou os dados de vídeo que o importador precisa para baixar o arquivo.'
+    if 'unsupported url' in saida:
+        return 'link', 'O importador não reconheceu o formato deste link.'
     if isinstance(falha, subprocess.TimeoutExpired):
         return 'tempo', 'O servidor excedeu o tempo limite ao processar o vídeo.'
     if etapa == 'recorte':
         return 'recorte', 'O vídeo chegou ao servidor, mas não pôde ser recortado.'
-    return 'indisponivel', 'O importador não conseguiu acessar o vídeo público.'
+    if isinstance(falha, StopIteration):
+        return 'sem_arquivo', 'O importador terminou o download sem gravar um arquivo de vídeo.'
+    if isinstance(falha, json.JSONDecodeError):
+        return 'metadados', 'O importador devolveu metadados inválidos.'
+    if 'http error ' in saida and (codigo := re.search(r'http error (\d{3})', saida)):
+        return 'http', f'A plataforma recusou a leitura do vídeo (HTTP {codigo[1]}).'
+    if 'webpage' in saida or 'download' in saida:
+        return 'midia', f'O importador falhou na etapa de {etapa} do vídeo.'
+    classe = type(falha).__name__
+    return 'indisponivel', f'O importador falhou em {etapa} ({classe}).'
 
 
 def processar(job, url, perfil, quantidade, segundos, maximo):
