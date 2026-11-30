@@ -74,7 +74,31 @@ def executar(args, prazo):
 
 # Cookies of a throwaway YouTube account, stored as a Render secret file. YouTube asks the
 # WARP addresses to sign in, and these cookies answer that check. Never a personal account.
-COOKIES_YOUTUBE = Path(os.environ.get('YOUTUBE_COOKIES', '/etc/secrets/youtube-cookies.txt'))
+def achar_cookies():
+    """The cookie secret file: the configured name, or any cookie file Render mounted."""
+    preferido = Path(os.environ.get('YOUTUBE_COOKIES', '/etc/secrets/youtube-cookies.txt'))
+    if preferido.is_file():
+        return preferido
+    pastas = [preferido.parent, Path('/etc/secrets'), Path(__file__).parent]
+    for pasta in dict.fromkeys(pastas):
+        try:
+            candidatos = sorted(p for p in pasta.iterdir() if p.is_file() and 'cookie' in p.name.lower())
+        except OSError:
+            continue
+        if candidatos:
+            return candidatos[0]
+    return preferido
+
+
+def arquivos_secretos():
+    try:
+        return ', '.join(sorted(repr(p.name) for p in Path('/etc/secrets').iterdir())) or 'pasta vazia'
+    except OSError as falha:
+        return f'sem acesso ({type(falha).__name__})'
+
+
+COOKIES_YOUTUBE = achar_cookies()
+print(f'Arquivos secretos: {arquivos_secretos()} | cookies em {COOKIES_YOUTUBE}', flush=True)
 
 
 def situacao_cookies():
