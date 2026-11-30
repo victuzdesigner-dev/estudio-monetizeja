@@ -72,16 +72,34 @@ def executar(args, prazo):
     return subprocess.run(args, check=True, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=prazo, env=env)
 
 
+# Cookies of a throwaway YouTube account, stored as a Render secret file. YouTube asks the
+# WARP addresses to sign in, and these cookies answer that check. Never a personal account.
+COOKIES_YOUTUBE = Path(os.environ.get('YOUTUBE_COOKIES', '/etc/secrets/youtube-cookies.txt'))
+
+
 def ytdlp(opcoes, url, segundos):
     # YouTube blocks datacenter IPs, so its requests (ffmpeg section downloads included) go
     # through the local WARP proxy started by iniciar.sh. Other sites connect directly.
     proxy = os.environ.get('YOUTUBE_PROXY', '')
     youtube = (urlsplit(url).hostname or '').endswith(('youtube.com', 'youtu.be'))
     via = ['--proxy', proxy] if proxy and youtube else []
-    return executar([sys.executable, str(Path(__file__).with_name('extrair.py')), '--ignore-config', '--no-plugin-dirs',
-                     '--use-extractors', 'youtube.*,tiktok.*,instagram.*,facebook.*', '--js-runtimes', 'node',
-                     '--no-remote-components', '--socket-timeout', '12', '--retries', '1', '--no-warnings',
-                     *via, *opcoes, '--', url], segundos).stdout
+    copia = None
+    if youtube and COOKIES_YOUTUBE.is_file():
+        # yt-dlp writes cookies back when it finishes; the secret file is read-only, so each
+        # call works on its own copy.
+        descritor, nome = tempfile.mkstemp(prefix='cookies-', suffix='.txt', dir=base)
+        os.close(descritor)
+        copia = Path(nome)
+        shutil.copyfile(COOKIES_YOUTUBE, copia)
+        via += ['--cookies', str(copia)]
+    try:
+        return executar([sys.executable, str(Path(__file__).with_name('extrair.py')), '--ignore-config', '--no-plugin-dirs',
+                         '--use-extractors', 'youtube.*,tiktok.*,instagram.*,facebook.*', '--js-runtimes', 'node',
+                         '--no-remote-components', '--socket-timeout', '12', '--retries', '1', '--no-warnings',
+                         *via, *opcoes, '--', url], segundos).stdout
+    finally:
+        if copia:
+            copia.unlink(missing_ok=True)
 
 
 def listar(url, quantidade, maximo):
