@@ -55,3 +55,39 @@ Acesse `http://127.0.0.1:5056` e entre com a conta de demonstração para abrir 
 - [Contas de teste no Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-preferences/test-accounts)
 - [Notificações de pagamento no Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-preferences/payment-notifications)
 - [Variáveis de ambiente na Netlify](https://docs.netlify.com/build/environment-variables/overview/)
+# MonetizeJá Studio
+
+MonetizeJá Studio is a Brazilian web-based platform focused on intelligent video processing, content creation, and digital automation.
+
+## Project Mission
+
+Our mission is to democratize access to advanced content creation technologies, making them more accessible to independent creators, small businesses, and Portuguese-speaking communities.
+
+## Core Features
+
+- Automated video clipping and content processing.
+- Intelligent identification of engaging video highlights.
+- Vertical video conversion for social media platforms.
+- Browser-based video processing.
+- Content creation and productivity tools.
+
+## Development Roadmap
+
+- Improve AI-powered video analysis and highlight detection.
+- Develop reusable video processing components.
+- Optimize performance and reduce computational costs.
+- Expand technical documentation in English and Portuguese.
+- Encourage community participation and collaboration.
+- Release selected components as open-source tools.
+
+## Community Impact
+
+MonetizeJá aims to reduce financial, linguistic, and technical barriers in the digital content creation ecosystem, empowering independent creators and developers, particularly in emerging markets across Latin America.
+
+## Live Application
+
+https://estudio-monetizeja-web.netlify.app/
+
+## Project Status
+
+Active development and continuous improvement.
